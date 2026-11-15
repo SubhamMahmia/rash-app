@@ -2244,6 +2244,147 @@ app.get('/api/index/status', async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// GENERAL KNOWLEDGE: when nothing in memory (or on the page in view) answers a question that isn't
+// about the user's own history, RaSh answers like a knowledgeable assistant instead of "I could not
+// find that". The answer is labelled as general knowledge, never presented as a memory.
+// Questions that are plainly about the user's own memory ("what did I read yesterday", "my OTP")
+// keep an honest not-found without asking: a general answer to those would be invented. Anything
+// else is asked, and if the model says it can't see the user's personal data, the not-found stays.
+// ---------------------------------------------------------------------------
+const GENERAL_LABEL = 'General knowledge (not from your saved pages)';
+const GENERAL_MAX_TOKENS = 320;
+const GENERAL_TIMEOUT_MS = 90000;
+// Recall phrasing ("did I", "I watched", "my emails"). A plain "I", "me" or "my" is not enough:
+// "how do I make pasta", "tell me about Modi" and "how do I improve my credit score" are general.
+const RECALL_QUESTION = new RegExp([
+  "\\b(?:did|have|had|was|were)\\s+i\\b",
+  "\\bi\\s+(?:had\\s+|have\\s+|was\\s+|just\\s+|once\\s+|recently\\s+)?(?:read|watched|saw|seen|visited|saved|opened|downloaded|browsed|bookmarked|searched|googled|wrote|sent|received|got|bought|ordered|booked|paid|filled|submitted|uploaded|attached|reading|watching|looking|browsing)\\b",
+  "\\b(?:kal|parso|pichle|pichhle|padha|padhi|padhe|dekha|dekhi)\\b",
+].join('|'), 'i');
+// "my OTP", "my dentist appointment", "my emails from amazon" - but not in a how-to question
+// ("how do I reset my password", "can I renew my passport online"), which is general
+const MY_THING = /\bmy\s+(?:[\w'-]+\s+){0,2}?(?:otp|pin|password|passcode|cvv|cards?|bank|accounts?|appointments?|bookings?|orders?|tickets?|flights?|meetings?|e-?mails?|mails?|inbox|files?|pdfs?|docs?|documents?|notes?|history|tabs?|bookmarks?|downloads?|saved|resume|cv|address|phone|number|aadhaa?r|pan|passport|licen[cs]e|ifsc|upi|schedule|calendar|reminders?|tasks?|to-?do|vault|memory|memories)\b/i;
+const HOW_TO = /\bhow\b|\b(?:should|can|could)\s+i\b|\bbest\s+way\b|\bways?\s+to\b|\btips?\b|\bsteps?\s+to\b/i;
+// The model's own way of saying it doesn't know: at the start ("I don't know...") or anywhere as
+// "I don't have access to your..." (so plain prose like "the figure is not public" still counts)
+const GENERAL_NO_ANSWER = new RegExp([
+  "^\\s*(?:i\\s+(?:could not|couldn't|cannot|can't|don't|do not)\\s+(?:find|see|know)\\b|not[_ ]found\\b|as an ai\\b)",
+  "\\bi(?:'m| am)?\\s+(?:don't|do not|doesn't|not able to|unable to|can't|cannot)\\s+(?:have\\s+)?(?:any\\s+)?(?:access|information|info|details)\\s+(?:to|about|on|regarding)\\s+(?:your|you\\b|personal|real[- ]time|the user)",
+  "\\bi(?:'m| am)\\s+not\\s+aware\\s+of\\s+your\\b",
+  "\\bi(?:'m| am)?\\s+a\\s+(?:large\\s+language|language)\\s+model",
+  "\\bi\\s+don'?t\\s+have\\s+(?:the\\s+)?ability\\s+to\\s+(?:track|keep\\s+track|access|see|view)\\b",
+  "\\beach\\s+time\\s+you\\s+interact\\s+with\\s+me",
+  "\\bi\\s+don'?t\\s+retain\\s+(?:any\\s+)?information",
+].join('|'), 'i');
+
+// A time or order word alone isn't personal ("what happened after World War 2", "on 15 August
+// 1947", "the latest iPhone"); with a kind of saved thing it is ("yesterday's articles", "the
+// last 3 PDFs", "the video after the cricket one").
+function isAboutUsersMemory(question) {
+  const q = String(question || '').replace(/[‘’]/g, "'");
+  if (!q.trim()) return false;
+  if (RECALL_QUESTION.test(q) || FOLLOW_UP_RE.test(q.toLowerCase().trim())) return true;
+  if (MY_THING.test(q) && !HOW_TO.test(q)) return true;
+  const p = smartRecall.parseQuestion(q, new Date());
+  return !!((p.window || p.recency || p.count || p.timeOrder) && p.kinds.size);
+}
+
+function cleanGeneralAnswer(text) {
+  const t = trimAnswer(String(text || '').trim());
+  return !t || GENERAL_NO_ANSWER.test(t.replace(/’/g, "'")) || isRefusal(t) ? null : t;
+}
+
+// Asks the answer model (already loaded and kept warm) the question on its own, with no page or
+// memory text. With onToken the words are passed on as they arrive. Returns the answer, or null.
+async function generalAnswer(question, onToken) {
+  const prompt = `You are RaSh, a personal AI assistant that remembers the user's browsing history, saved files, and emails — all stored locally on their device. Answer factual and general knowledge questions helpfully and directly. If the question is about the user's personal browsing history, saved pages, files, conversations, or private activity that you cannot find right now, reply exactly: I could not find that in your saved records. Do not say you are a language model or that you lack memory — you are RaSh. Question: ${String(question).trim()}`;
+  const model = searchIndex.CONFIG.ANSWER_MODEL;
+  if (!onToken) {
+    const r = await runOllama(prompt, GENERAL_MAX_TOKENS, GENERAL_TIMEOUT_MS, model);
+    return r.ok ? cleanGeneralAnswer(r.text) : null;
+  }
+  // Like Smart Recall's stream: the opening words are held back until they're clearly an answer,
+  // so "I don't have access to your..." never flashes on screen before the not-found replaces it
+  let text = '';
+  let released = false;
+  let suppressed = false;
+  const pass = (piece) => {
+    if (suppressed) return;
+    if (released) { onToken(piece); return; }
+    if (GENERAL_NO_ANSWER.test(text.replace(/’/g, "'"))) { suppressed = true; return; }
+    if (text.trim().length >= 80) { released = true; onToken(text); }
+  };
+  try {
+    const response = await fetch('http://127.0.0.1:11434/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        prompt,
+        stream: true,
+        keep_alive: searchIndex.CONFIG.KEEP_ALIVE,
+        options: { temperature: 0.1, num_predict: GENERAL_MAX_TOKENS, num_ctx: numCtxFor(model, 4096) },
+      }),
+      signal: AbortSignal.timeout(GENERAL_TIMEOUT_MS),
+    });
+    if (!response.ok || !response.body) return null;
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for await (const chunk of response.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      let nl;
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        let msg;
+        try { msg = JSON.parse(line); } catch (_) { continue; }
+        if (msg.response) { text += msg.response; pass(msg.response); }
+      }
+    }
+  } catch (err) {
+    console.warn('[Ask] General answer failed:', err.message);
+  }
+  const answer = cleanGeneralAnswer(text);
+  if (answer && !released) onToken(text); // a short answer that never reached 80 characters
+  return answer;
+}
+
+// A memory result that found nothing, turned into a general-knowledge answer. Every field Smart
+// Recall sent is kept; found, the answer and where it came from are set on top.
+function generalMemoryResult(base, answer) {
+  return {
+    ...base,
+    found: true,
+    kind: 'general',
+    source: 'general',
+    source_label: GENERAL_LABEL,
+    title: '',
+    answer,
+    sources: [],
+    source_url: '',
+    form_name: '',
+    last_updated: '',
+    route: (base.route || 'none') + ' -> general',
+  };
+}
+
+// Same, for a page question the page itself couldn't answer
+function generalPageResult(answer) {
+  return {
+    found: true,
+    kind: 'general',
+    source: 'general',
+    source_label: GENERAL_LABEL,
+    title: '',
+    answer,
+    source_url: '',
+    form_name: '',
+    last_updated: '',
+  };
+}
+
 app.post('/api/ask', async (req, res) => {
   const { question, mode, page, history } = req.body;
   const isUnlocked = vaultUnlocked(req);
@@ -2265,13 +2406,25 @@ app.post('/api/ask', async (req, res) => {
     const title = page && page.title;
     const url = page && page.url;
     const summary = !!(page && page.summary);
+    // Empty page text is allowed for a fact question (it goes to general knowledge below), not for a summary
     if (
       question.length > 500 ||
-      typeof text !== 'string' || !text.trim() || text.length > 20000 ||
+      typeof text !== 'string' || (summary && !text.trim()) || text.length > 20000 ||
       (title !== undefined && (typeof title !== 'string' || title.length > 300)) ||
       (url !== undefined && url !== '' && (typeof url !== 'string' || url.length > 500 || !/^https?:\/\//i.test(url)))
     ) {
       return res.status(400).json({ error: 'Sorry, I could not use that page text. Please try again.' });
+    }
+
+    // Too little text on the page to answer from (under 200 characters, e.g. only a title): a fact
+    // question goes straight to general knowledge instead of asking the model about an empty page.
+    const pageTooShort = text.trim().length < 200;
+    if (!summary && pageTooShort && !isAboutUsersMemory(question)) {
+      const general = await generalAnswer(question);
+      if (general) return res.json(generalPageResult(general));
+    }
+    if (!text.trim()) {
+      return res.json({ found: true, kind: 'page', source: 'page', source_label: 'From this page', title: '', answer: 'I could not find that.', source_url: '', form_name: '', last_updated: '' });
     }
 
     // "What's this page about" needs a real summary, not the one-liner used for specific-fact
@@ -2296,12 +2449,21 @@ app.post('/api/ask', async (req, res) => {
       if (cleaned.length > 700) cleaned = cleaned.slice(0, 700).replace(/\s+\S*$/, '') + '.';
       const looksLikeTitleEcho = title && cleaned.toLowerCase().replace(/[^a-z0-9]/g, '') ===
         String(title).toLowerCase().replace(/[^a-z0-9]/g, '');
+      // (No general-knowledge fallback here: a summary of "this page" can only come from the page)
       answer = !cleaned || cleaned.length < 20 || looksLikeTitleEcho || NOT_FOUND_REPLY.test(cleaned)
         ? 'I could not find that.'
         : cleaned;
     } else {
       const sentence = oneSentence(raw);
-      answer = !sentence || NOT_FOUND_REPLY.test(sentence) ? 'I could not find that.' : sentence;
+      if (!sentence || NOT_FOUND_REPLY.test(sentence)) {
+        // The page doesn't say: answer from general knowledge instead (not for questions about the
+        // user's own memory, which the page path can't answer either)
+        const general = isAboutUsersMemory(question) ? null : await generalAnswer(question);
+        if (general) return res.json(generalPageResult(general));
+        answer = 'I could not find that.';
+      } else {
+        answer = sentence;
+      }
     }
 
     return res.json({
@@ -2322,7 +2484,12 @@ app.post('/api/ask', async (req, res) => {
     // against the last assistant turn's quoted title, into the same "page before/after X" shape a
     // fully-spelled-out question would produce. Then Smart Recall routes and answers it.
     const cleanQuestion = resolveFollowUpQuestion(question.toLowerCase().trim(), history);
-    const result = await smartRecall.answer({ question, cleanQuestion, unlocked: isUnlocked });
+    let result = await smartRecall.answer({ question, cleanQuestion, unlocked: isUnlocked });
+    // Nothing in memory, and not a question about the user's own history: answer it anyway
+    if (!result.found && !isAboutUsersMemory(question) && !isAboutUsersMemory(cleanQuestion)) {
+      const general = await generalAnswer(question);
+      if (general) result = generalMemoryResult(result, general);
+    }
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -2358,12 +2525,17 @@ app.get('/api/ask/stream', async (req, res) => {
 
   try {
     const cleanQuestion = resolveFollowUpQuestion(question.toLowerCase().trim(), history);
-    const result = await smartRecall.answer({
+    let result = await smartRecall.answer({
       question,
       cleanQuestion,
       unlocked: vaultUnlocked(req),
       onToken: (text) => send('token', { text }),
     });
+    // Same general-knowledge fallback as POST /api/ask, with its words streamed as they arrive
+    if (!result.found && !isAboutUsersMemory(question) && !isAboutUsersMemory(cleanQuestion)) {
+      const general = await generalAnswer(question, (text) => send('token', { text }));
+      if (general) result = generalMemoryResult(result, general);
+    }
     send('done', result);
   } catch (err) {
     send('done', { found: false, error: err.message });

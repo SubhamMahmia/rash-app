@@ -200,8 +200,17 @@ const SITES = [
   { words: ['quora'], label: 'Quora', hosts: ['quora.com'] },
   { words: ['medium'], label: 'Medium', hosts: ['medium.com'] },
   { words: ['netflix'], label: 'Netflix', hosts: ['netflix.com'] },
-  { words: ['chatgpt'], label: 'ChatGPT', hosts: ['chatgpt.com', 'openai.com'] },
+  { words: ['chatgpt', 'openai'], label: 'ChatGPT', hosts: ['chatgpt.com', 'openai.com'] },
+  { words: ['claude', 'anthropic'], label: 'Claude', hosts: ['claude.ai', 'anthropic.com'] },
+  { words: ['perplexity'], label: 'Perplexity', hosts: ['perplexity.ai'] },
+  { words: ['notion'], label: 'Notion', hosts: ['notion.so'] },
+  { words: ['whatsapp'], label: 'WhatsApp', hosts: ['web.whatsapp.com'] },
   { words: ['cricinfo', 'espncricinfo'], label: 'ESPNcricinfo', hosts: ['espncricinfo.com'] },
+  { words: ['spotify'], label: 'Spotify', hosts: ['open.spotify.com'] },
+  { words: ['swiggy'], label: 'Swiggy', hosts: ['swiggy.com'] },
+  { words: ['zomato'], label: 'Zomato', hosts: ['zomato.com'] },
+  { words: ['myntra'], label: 'Myntra', hosts: ['myntra.com'] },
+  { words: ['naukri'], label: 'Naukri', hosts: ['naukri.com'] },
 ];
 const VIDEO_HOSTS = ['youtube.com', 'youtu.be', 'netflix.com', 'hotstar.com', 'primevideo.com', 'vimeo.com', 'twitch.tv', 'jiocinema.com'];
 const SEARCH_PAGE = /\/\/(?:www\.)?(?:google|bing|duckduckgo|yahoo|ecosia|search\.brave)\.[a-z.]+\/(?:search|\?q=)/i;
@@ -246,23 +255,23 @@ function detectSites(nq) {
 }
 
 const KIND_WORDS = {
-  file: /\b(files?|pdfs?|docx?|docs|documents?|attachments?|assignments?|resume|cv|spreadsheets?|slides|ppts?)\b/,
-  email: /\b(e ?mails?|mails?|gmail|inbox)\b/,
+  file: /\b(files?|pdfs?|docx?|docs|documents?|attachments?|assignments?|resume|cv|spreadsheets?|slides|ppts?|notes?)\b/,
+  email: /\b(e ?mails?|mails?|gmail|inbox|replied|sent|received)\b/,
   form: /\bforms?\b/,
-  video: /\b(videos?|watch|watched|watching)\b/,
-  page: /\b(articles?|pages?|websites?|sites?|posts?|blogs?)\b/,
+  video: /\b(videos?|watch|watched|watching|reel|reels|shorts?|clip)\b/,
+  page: /\b(articles?|pages?|websites?|sites?|posts?|blogs?|read|reading|browsed?|visited?|opened?|checked?)\b/,
+  chat: /\b(prompts?|chats?|conversations?|messages?|typed?|wrote|written|talked?|asked?|queries|queries|inputs?|commands?)\b/,
 };
 
 const STOP = new Set(('a an the and or but of to in on at for from with about by into as it its this that these those ' +
   'there here what which who whom whose where when why how whats wheres whens hows i me my mine im ive id you your we our ' +
   'us he she they them their can could would should will shall may might must please any some all thing things stuff ' +
   'something anything everything one ones kind sort again ago than then so if do does did done doing is are was were am ' +
-  'be been being have has had get got go went show tell give list find found open opened see saw seen look looked looking ' +
-  'read reading watch watched watching visit visited visiting check checked checking browse browsed browsing save saved ' +
+  'be been being have has had get got go went show tell list find found open opened see saw seen look looked looking ' +
+  'visit visited visiting browse browsed browsing save saved ' +
   'saving download downloaded remember recall know last latest most recent recently newest just previous before after ' +
-  'summarize summarise summary tldr file files pdf pdfs doc docs document documents attachment attachments email emails ' +
-  'mail mails gmail inbox page pages article articles site sites website websites video videos post posts blog blogs ' +
-  'form forms tab tabs link links').split(' '));
+  'summarize summarise summary tldr ' +
+  'tab tabs link links').split(' '));
 
 function wordsOf(text) {
   return String(text).split(' ').filter(Boolean);
@@ -299,7 +308,7 @@ function parseQuestion(raw, now) {
   return {
     nq,
     window: win,
-    recency: /\b(last|latest|most recent|newest|recent|recently|just|previous)\b/.test(rest),
+    recency: /\b(last|latest|most recent|newest|recent|recently|just|previous|last time|a while ago|earlier today|earlier|sometime|before)\b/.test(rest),
     count: count ? count.n : null,
     kinds,
     pdfOnly: /\bpdfs?\b/.test(rest),

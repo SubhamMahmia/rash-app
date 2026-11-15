@@ -93,6 +93,33 @@
     '<circle class="mk-core" cx="16" cy="16" r="3.2" fill="currentColor"/>' +
     "</svg>";
 
+  // ---------- The dog: a small sitting companion in the panel's bottom-right corner ----------
+  // Simple geometric shapes in the navy theme, facing the chat. Each moving part is its own group, so CSS
+  // can turn it on its own pivot: the whole dog (bounce), tail (wag), head (tilt), ear (twitch), eye (blink).
+  const DOG_SVG = '<svg class="dg" viewBox="0 0 64 64" aria-hidden="true" focusable="false">' +
+    '<ellipse class="dg-shadow" cx="32" cy="60.3" rx="17" ry="2.2"/>' +
+    '<g class="dg-dog">' +
+      '<g class="dg-tail"><path class="dg-tailfur" d="M44 48.5C51.5 48 55.2 42.5 53.4 34.8"/><circle class="dg-light" cx="53.4" cy="34.8" r="2.4"/></g>' +
+      '<rect class="dg-dark" x="30" y="47" width="5" height="12" rx="2.5"/>' +
+      '<ellipse class="dg-fur" cx="40.5" cy="50.5" rx="9" ry="8.5"/>' +
+      '<ellipse class="dg-fur" cx="32" cy="45.5" rx="11" ry="12"/>' +
+      '<ellipse class="dg-light" cx="25" cy="45" rx="4.6" ry="7.8"/>' +
+      '<rect class="dg-fur" x="23.5" y="46.5" width="5.6" height="12.6" rx="2.8"/>' +
+      '<ellipse class="dg-light" cx="26.3" cy="59" rx="3.8" ry="1.9"/>' +
+      '<ellipse class="dg-light" cx="32.5" cy="59.2" rx="3.2" ry="1.7"/>' +
+      '<ellipse class="dg-light" cx="43.5" cy="59" rx="4.6" ry="2"/>' +
+      '<path class="dg-collar" d="M20.5 34.5Q28 39 36.5 34"/><circle class="dg-light" cx="27.8" cy="38.2" r="1.7"/>' +
+      '<g class="dg-head">' +
+        '<circle class="dg-fur" cx="27" cy="24.5" r="10.5"/>' +
+        '<ellipse class="dg-light" cx="18.2" cy="28.4" rx="7" ry="4.9"/>' +
+        '<ellipse class="dg-ink" cx="12" cy="26.7" rx="2.4" ry="1.9"/>' +
+        '<path class="dg-mouth" d="M14.8 31.1q2.6 1.7 5.2 0"/>' +
+        '<g class="dg-eye"><ellipse class="dg-ink" cx="22.6" cy="21.6" rx="1.8" ry="2"/><circle class="dg-shine" cx="23.2" cy="21" r="0.6"/></g>' +
+        '<g class="dg-ear"><ellipse class="dg-dark" cx="32.5" cy="23.5" rx="4.2" ry="8" transform="rotate(16 32.5 23.5)"/></g>' +
+      "</g>" +
+    "</g>" +
+    "</svg>";
+
   const MASCOT_LABELS = {
     idle: "RaSh", greet: "RaSh", hello: "RaSh", smile: "RaSh", listening: "RaSh, listening",
     thinking: "RaSh, searching", talking: "RaSh, answering", happy: "RaSh, found an answer",
@@ -232,7 +259,8 @@ ${THEME_CSS}
       }
 
       /* ---- Conversation ---- */
-      .chat { flex: 1; min-height: 160px; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+      /* The bottom padding is the dog's spot: scrolled to the newest message, nothing sits under it */
+      .chat { flex: 1; min-height: 160px; overflow-y: auto; padding: 16px 16px 64px; display: flex; flex-direction: column; gap: 12px; }
       /* Thin rounded scrollbar; overflow:auto means it only appears when there is something to scroll */
       .chat::-webkit-scrollbar { width: 10px; }
       .chat::-webkit-scrollbar-track { background: transparent; }
@@ -477,8 +505,50 @@ ${THEME_CSS}
       .dock .face { display: flex; }
       .dock:hover .rmw.is-idle .rj, .dock:focus-visible .rmw.is-idle .rj { transform: scale(1.08); }
 
+      /* ---- The dog: decorative only. It sits just above the input row, never takes a click, and only
+         transform and opacity animate (pivots are in the 64x64 drawing's own units) ---- */
+      .dogbar { position: relative; flex: none; height: 0; }
+      .dog {
+        position: absolute; right: 12px; bottom: 0; z-index: 2; width: 60px; height: 60px;
+        pointer-events: none; line-height: 0;
+      }
+      .dog .dg { width: 100%; height: 100%; display: block; overflow: visible; }
+      .dog .dg-fur { fill: #3553C7; }
+      .dog .dg-dark { fill: var(--rs-accent-soft); }
+      .dog .dg-light { fill: var(--rs-accent-text); }
+      .dog .dg-ink { fill: #0B1020; }
+      .dog .dg-shine { fill: #FFFFFF; }
+      .dog .dg-shadow { fill: #000000; opacity: 0.35; }
+      .dog .dg-tailfur { fill: none; stroke: #3553C7; stroke-width: 4.4; stroke-linecap: round; }
+      .dog .dg-collar { fill: none; stroke: var(--rs-accent-soft); stroke-width: 2.4; stroke-linecap: round; }
+      .dog .dg-mouth { fill: none; stroke: #0B1020; stroke-width: 1; stroke-linecap: round; }
+      .dog .dg-dog, .dog .dg-tail, .dog .dg-head, .dog .dg-ear, .dog .dg-eye, .dog .dg-shadow { transform-box: view-box; }
+      .dog .dg-shadow { transform-origin: 32px 60px; }
+      .dog .dg-tail { transform-origin: 44px 48.5px; animation: dg-wag 0.8s ease-in-out infinite alternate; }
+      .dog .dg-head { transform-origin: 29px 34px; transition: transform 0.3s ease; }
+      .dog .dg-ear { transform-origin: 30.5px 16.5px; transition: transform 0.25s ease; animation: dg-twitch 7s ease-in-out infinite; }
+      .dog .dg-eye { transform-origin: 22.6px 21.6px; animation: dg-blink 4.6s ease-in-out infinite; }
+      /* Searching: alert, ears up, a small bounce */
+      .dog.is-thinking .dg-dog { animation: dg-bounce 0.45s ease-in-out infinite alternate; }
+      .dog.is-thinking .dg-shadow { animation: dg-shadow 0.45s ease-in-out infinite alternate; }
+      .dog.is-thinking .dg-head { transform: translateY(-1px) rotate(-4deg); }
+      .dog.is-thinking .dg-ear { animation: none; transform: rotate(-50deg); }
+      /* An answer: the tail wags faster for two seconds */
+      .dog.is-happy .dg-tail { animation-duration: 0.15s; }
+      /* Nothing found: a puzzled head tilt */
+      .dog.is-tilt .dg-head { transform: rotate(16deg); }
+      .dog.is-tilt .dg-ear { animation: none; transform: rotate(14deg); }
+      .dog.is-tilt .dg-tail { animation-duration: 1.6s; }
+      @keyframes dg-wag { from { transform: rotate(-10deg); } to { transform: rotate(14deg); } }
+      @keyframes dg-blink { 0%, 93%, 100% { transform: none; } 96% { transform: scaleY(0.1); } }
+      @keyframes dg-twitch { 0%, 86%, 100% { transform: none; } 89% { transform: rotate(-18deg); } 92% { transform: none; } 95% { transform: rotate(-10deg); } }
+      @keyframes dg-bounce { from { transform: none; } to { transform: translateY(-3px); } }
+      @keyframes dg-shadow { from { transform: none; opacity: 0.35; } to { transform: scaleX(0.82); opacity: 0.2; } }
+
       /* "Animated character" switched OFF in the options, or reduced motion: nothing moves, the states still show */
       .wrap.still .rmw, .wrap.still .rmw *, .wrap.still .prop * { animation: none !important; transition: none !important; }
+      .wrap.still .dog * { animation: none !important; transition: none !important; }
+      .wrap.still .dog.is-happy .dg-tail { transform: rotate(-12deg); }
       .wrap.still .rmw.is-thinking .mk-halo { opacity: 0.22; }
       .wrap.still .rmw.is-happy .mk-halo, .wrap.still .rmw.is-smile .mk-halo, .wrap.still .rmw.is-nod .mk-halo { opacity: 0.35; }
       .setrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; color: var(--rs-text); }
@@ -487,6 +557,7 @@ ${THEME_CSS}
         *, *::before, *::after { animation: none !important; transition: none !important; }
         .rmw.is-thinking .mk-halo { opacity: 0.22; }
         .rmw.is-happy .mk-halo, .rmw.is-smile .mk-halo, .rmw.is-nod .mk-halo { opacity: 0.35; }
+        .dog.is-happy .dg-tail { transform: rotate(-12deg); } /* the tail held up instead of wagging */
       }
     </style>
     <div class="wrap" id="wrap">
@@ -509,6 +580,7 @@ ${THEME_CSS}
           <button id="wakeToggle" class="switch" role="switch" aria-checked="false" title="Listen for 'Hey RaSh, turn on' / 'turn off'"></button>
         </div>
         <div class="chat" id="answer"></div>
+        <div class="dogbar" aria-hidden="true"><span class="dog is-idle" id="dog">${DOG_SVG}</span></div>
         <div class="attach-row" id="attachRow" hidden></div>
         <div class="foot">
           <input id="q" type="text" placeholder="Ask about anything you've read..."
@@ -549,6 +621,23 @@ ${THEME_CSS}
   const onoffEl = shadow.getElementById("onoff");
   const headerMascot = mascotNode(34, "idle");
   shadow.getElementById("logo").appendChild(headerMascot);
+
+  // ---------- The dog's state: idle (tail wag, blink, ear twitch), thinking (while searching), happy (a
+  // faster wag for 2 s when an answer arrives), tilt (nothing found). One timeout back to idle, no loops.
+  const dogEl = shadow.getElementById("dog");
+  const DOG_ONE_SHOT = { happy: 2000, tilt: 2600 }; // ms
+  let dogTimer = null;
+  function setDog(state) {
+    clearTimeout(dogTimer);
+    ["idle", "thinking", "happy", "tilt"].forEach((s) => dogEl.classList.toggle("is-" + s, s === state));
+    if (DOG_ONE_SHOT[state]) dogTimer = setTimeout(() => setDog("idle"), DOG_ONE_SHOT[state]);
+  }
+  // The same reaction the mark gets for this tab's newest answer
+  function dogReact(reaction) {
+    if (reaction === "happy" || reaction === "smile") setDog("happy");
+    else if (reaction === "notfound") setDog("tilt");
+    else setDog("idle");
+  }
 
   // ---------- The side tab's mark (22px): on every page, so it stays still ----------
   // It reacts only to real events: this page saved (one flash, at most once per page), the local server not
@@ -996,6 +1085,7 @@ ${THEME_CSS}
 
   function removeThinking() {
     if (thinkingEl) { thinkingEl.remove(); thinkingEl = null; }
+    if (dogEl.classList.contains("is-thinking")) setDog("idle"); // an answer's own reaction comes after
   }
 
   function appendStreamingToken(text) {
@@ -1115,6 +1205,7 @@ ${THEME_CSS}
     thinkingEl.appendChild(bub);
     answerEl.appendChild(thinkingEl);
     fillThinking();
+    setDog("thinking");
     scrollToEnd();
   }
 
@@ -1265,7 +1356,7 @@ ${THEME_CSS}
 
   function addToHistory(items, done, reaction) {
     const r = reaction || reactionFor(items);
-    if (r) pendingReaction = r;
+    if (r) { pendingReaction = r; dogReact(r); }
     safeSend({ type: "RASH_CHAT_APPEND", items: items }, (ack) => {
       if (!ack || !ack.ok) {
         // Could not save (for example the extension was reloaded): still show it in this tab
@@ -2383,6 +2474,30 @@ ${THEME_CSS}
     animRow.appendChild(animSwitch);
     settingsEl.appendChild(animRow);
 
+    // Where saves go: Normal by default. The button opens the Vault/Normal question, the only place it appears.
+    const destRow = el("div", "setrow");
+    destRow.appendChild(el("span", "", "Save pages and files to"));
+    const destBtn = el("button", "btn ghost", "Normal");
+    destBtn.type = "button";
+    destBtn.title = "Change where pages and files are saved";
+    destBtn.setAttribute("aria-label", "Save pages and files to: Normal. Change");
+    try {
+      chrome.storage.local.get(CHOICE_KEY, (r) => {
+        if (chrome.runtime.lastError || !r || r[CHOICE_KEY] !== "vault") return;
+        destBtn.textContent = "Vault";
+        destBtn.setAttribute("aria-label", "Save pages and files to: Vault. Change");
+      });
+    } catch (e) {}
+    destBtn.addEventListener("click", () => {
+      closeSettings();
+      askDestination((vault, remembered) => {
+        if (!remembered) showToast("Not remembered, so RaSh keeps saving to Normal.");
+        else showToast(vault ? "Pages and files will be saved to your Vault." : "Pages and files will be saved to Normal.");
+      });
+    });
+    destRow.appendChild(destBtn);
+    settingsEl.appendChild(destRow);
+
     const line = el("div", "fpath", "Checking Gmail...");
     settingsEl.appendChild(line);
 
@@ -2773,15 +2888,18 @@ ${THEME_CSS}
     }
     const summaryIntent = isSummaryRequest(q);
     const text = buildPageText(q, summaryIntent);
-    if (!text) { cardOnly("I could not find that.", "From this page"); return; }
+    // A summary needs page text; a fact question is still sent, so the server can answer it from
+    // general knowledge when the page has little or nothing to read
+    if (!text && summaryIntent) { cardOnly("I could not find that.", "From this page"); return; }
 
     safeSend(
-      { type: "RASH_QUERY", question: q, mode: "page", page: { title: document.title || "", url: location.href, text: text, summary: summaryIntent }, history: recentHistoryForServer() },
+      { type: "RASH_QUERY", question: q, mode: "page", page: { title: document.title || "", url: location.href, text: text || "", summary: summaryIntent }, history: recentHistoryForServer() },
       (res) => {
         noteServerResult(res);
-        // Only a server that confirms it answered from the page may answer; an old server would search memory
+        // Only a server that confirms it answered from the page (or, when the page didn't say, from
+        // general knowledge) may answer; an old server would search memory
         const d = res && res.data;
-        if (res && res.ok && d && !d.error && d.source !== "page") {
+        if (res && res.ok && d && !d.error && d.source !== "page" && d.source !== "general") {
           cardOnly("Sorry, I could not answer from this page. Please restart the RaSh server so it has the latest update.", "This page was not answered");
           return;
         }
@@ -2844,8 +2962,8 @@ ${THEME_CSS}
   }
 
   // ---------- Vault or Normal ----------
-  // Every page save asks "Save to Vault or Normal?" unless the user ticked "Remember my choice" earlier.
-  // The page text waits in page memory until they answer; nothing is sent before that.
+  // Saves go to Normal silently unless the user picked Vault (and ticked "Remember my choice") from
+  // Options > "Save pages and files to". That is the only place the Vault/Normal question appears.
   const CHOICE_KEY = "rashSaveChoice"; // "vault" or "normal" in chrome.storage.local
   let destEl = null;
 
@@ -2853,19 +2971,21 @@ ${THEME_CSS}
     if (destEl) { destEl.remove(); destEl = null; }
   }
 
-  // onChoose(vaultBool) runs once the user (or a remembered choice) has picked a destination.
-  // Whether that destination applies (e.g. only while RaSh is ON) is for the caller to decide.
+  // Opened from Options only. onChoose(vaultBool, remembered) runs once the user has picked.
+  // "Remember my choice" starts ticked; unticked, any saved choice is cleared and saves go back to
+  // the Normal default.
   function askDestination(onChoose) {
     closeDest();
     destEl = el("div", "consent");
     destEl.setAttribute("role", "dialog");
     destEl.setAttribute("aria-label", "Save destination");
     if (consentEl || sensitiveEl) destEl.style.bottom = "170px"; // do not cover another panel
-    destEl.appendChild(el("div", "ctext", "Save to Vault or Normal?"));
-    destEl.appendChild(el("div", "fpath", "Vault keeps it private behind your PIN. Nothing is saved until you choose."));
+    destEl.appendChild(el("div", "ctext", "Save pages and files to Vault or Normal?"));
+    destEl.appendChild(el("div", "fpath", "Normal is the default. Vault keeps them private behind your PIN."));
 
     const remember = el("input");
     remember.type = "checkbox";
+    remember.checked = true;
     remember.id = "rash-remember";
     remember.style.cssText = "flex:none;width:14px;height:14px;min-width:14px;padding:0;margin:0;";
     const rememberLabel = el("label", "fpath", "Remember my choice");
@@ -2884,10 +3004,11 @@ ${THEME_CSS}
       b.addEventListener("click", () => {
         const keep = remember.checked;
         closeDest();
-        if (keep) {
-          try { chrome.storage.local.set({ [CHOICE_KEY]: dest }); } catch (e) {}
-        }
-        onChoose(dest === "vault");
+        try {
+          if (keep) chrome.storage.local.set({ [CHOICE_KEY]: dest });
+          else chrome.storage.local.remove(CHOICE_KEY);
+        } catch (e) {}
+        onChoose(dest === "vault", keep);
       });
       return b;
     };
@@ -2897,15 +3018,15 @@ ${THEME_CSS}
     shadow.appendChild(destEl);
   }
 
+  // The remembered choice, or Normal when there is none. Never asks.
   function chooseDestination(onChoose) {
     try {
       chrome.storage.local.get(CHOICE_KEY, (r) => {
         const saved = !chrome.runtime.lastError && r ? r[CHOICE_KEY] : null;
-        if (saved === "vault" || saved === "normal") onChoose(saved === "vault");
-        else askDestination(onChoose);
+        onChoose(saved === "vault");
       });
     } catch (e) {
-      askDestination(onChoose); // extension was reloaded; still ask, never guess
+      onChoose(false); // extension was reloaded and storage is unreachable: the default, Normal
     }
   }
 
@@ -2932,6 +3053,56 @@ ${THEME_CSS}
     return SENSITIVE_URL.test(location.hostname + location.pathname);
   }
 
+  // ---------- Google Search capture ----------
+  // When RaSh is ON and you search on Google, it saves your query + top result titles.
+  // This lets you ask "what was I researching about React hooks last Tuesday" and get a real answer.
+  function captureGoogleSearch() {
+    try {
+      const params = new URLSearchParams(location.search);
+      const query = params.get("q");
+      if (!query || !query.trim()) return false;
+
+      // Extract top result titles and URLs (organic results only, skip ads)
+      const results = [];
+      const resultEls = document.querySelectorAll("h3");
+      for (const el of resultEls) {
+        const anchor = el.closest("a");
+        const href = anchor ? anchor.href : "";
+        // Skip Google's own pages, ads, and empty titles
+        if (!href || /google\.com\/(search|aclk|url\?)/i.test(href)) continue;
+        const title = el.textContent.trim();
+        if (title && title.length > 5) {
+          results.push("- " + title + " (" + href.split("?")[0] + ")");
+          if (results.length >= 5) break; // top 5 results only
+        }
+      }
+
+      const content = [
+        "Source: " + location.href,
+        "Search Query: " + query.trim(),
+        results.length > 0 ? "\nTop results:\n" + results.join("\n") : "",
+      ].filter(Boolean).join("\n");
+
+      const key = location.href + "|" + query;
+      if (key === lastCaptured) return true;
+      lastCaptured = key;
+
+      sendCapture({
+        title: "Google Search: " + query.trim() + " (google.com)",
+        content: scrubSensitive(content),
+        category: "Search",
+      }, false, false);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isGoogleSearch() {
+    return /^(www\.)?google\.(com|co\.in|co\.uk|com\.au)$/.test(location.hostname) &&
+      location.pathname === "/search";
+  }
+
   function capture() {
     if (!enabled) return;
     // Email sites are never saved and never asked about
@@ -2940,19 +3111,25 @@ ${THEME_CSS}
       return;
     }
     if (pendingCapture) return; // still waiting for an answer about another page
+
+    // Google Search: save the query + top results instead of the raw page DOM
+    if (isGoogleSearch()) {
+      captureGoogleSearch();
+      return;
+    }
+
     const raw = extractText();
     if (raw.length < MIN_CHARS) { setStatus("Not enough text here"); return; }
     const key = location.href + "|" + raw.length;
     if (key === lastCaptured) return;
     lastCaptured = key;
-    closeDest(); // a newer page replaces an unanswered Vault/Normal question (the older text is discarded)
 
     // Card numbers and one-time codes are stripped from the text before it ever leaves the page
     const payload = {
       title: scrubSensitive((document.title || location.hostname) + " (" + location.hostname + ")"),
       content: "Source: " + location.href + "\n\n" + scrubSensitive(raw)
     };
-    // On a sign-in, payment or banking address, where the choice is worth making, ask once.
+    // On a sign-in, payment or banking address, the destination picked in Options applies (Normal by default).
     if (isSensitiveUrl()) {
       chooseDestination((vault) => sendCapture(payload, false, vault));
       return;
