@@ -22,6 +22,30 @@ const TEST_MODE = process.env.RASH_TEST_MODE === '1';
 
 const crypto = require('crypto');
 
+// Every application fetch is local unless the Gmail switch explicitly permits Google.
+const nativeFetch = globalThis.fetch;
+globalThis.fetch = async (input, options = {}) => {
+  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+  const local = url.protocol === 'http:' && url.hostname === '127.0.0.1';
+  const gmail = url.protocol === 'https:' && ['oauth2.googleapis.com', 'gmail.googleapis.com'].includes(url.hostname);
+  if (!local && !(gmail && loadDigestSettings().gmailEnabled && !TEST_MODE)) {
+    throw new Error('Network request blocked by RaSh privacy settings.');
+  }
+  // A local Ollama endpoint can also proxy cloud models. Verify model metadata before
+  // sending any prompt, embedding text or image; missing/remote models fail closed.
+  if (local && url.port === '11434' && ['/api/generate', '/api/chat', '/api/embed', '/api/embeddings'].includes(url.pathname)) {
+    const model = JSON.parse(options.body || '{}').model;
+    if (typeof model !== 'string' || /(?:^|[:\-])cloud(?:$|[:\-])/i.test(model)) throw new Error('RaSh requires a locally installed model.');
+    const response = await nativeFetch('http://127.0.0.1:11434/api/show', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model }),
+      redirect: 'error', signal: AbortSignal.timeout(5000)
+    });
+    const metadata = await response.json();
+    if (!response.ok || !metadata.model_info || metadata.remote_model || metadata.remote_host) throw new Error('RaSh requires a locally installed model.');
+  }
+  return nativeFetch(input, { ...options, redirect: 'error' });
+};
+
 // Hardware-adaptive default: a CPU-only machine (no GPU, no Apple Silicon) runs the 8b model
 // painfully slowly (measured elsewhere in this file: 98.4s/chunk vs 51.0s on the 3b model), so it
 // gets the smaller model as its default. RASH_MODEL always wins when set, on any hardware.
@@ -476,6 +500,9 @@ app.use(express.json({ limit: '10mb' }));
 // The dashboard: index.html at the project root, plus its own app.js and style.css. Served
 // explicitly, one route per file, so nothing else in the project root is exposed by name.
 app.get('/', (req, res) => {
+  if (req.headers.host !== `127.0.0.1:${PORT}`) return res.redirect(`http://127.0.0.1:${PORT}/`);
+  res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src http://127.0.0.1:${PORT}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`);
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 app.get('/app.js', (req, res) => {
@@ -623,7 +650,8 @@ async function getOcrWorker() {
     ocrWorkerStarting = (async () => {
       const { createWorker } = require('tesseract.js');
       // cachePath points at the language data shipped with RaSh, so this never reaches the network
-      ocrWorker = await createWorker('eng', 1, { cachePath: OCR_TESSDATA_DIR, gzip: false });
+      if (!fs.existsSync(path.join(OCR_TESSDATA_DIR, 'eng.traineddata'))) throw new Error('Local OCR language data is missing.');
+      ocrWorker = await createWorker('eng', 1, { langPath: OCR_TESSDATA_DIR, cachePath: OCR_TESSDATA_DIR, gzip: false });
       return ocrWorker;
     })().catch((err) => {
       ocrWorkerStarting = null;
@@ -1051,6 +1079,7 @@ function clearGmailToken() {
 
 // Exchanges the refresh token for a fresh access token, reusing the cached one while it is still valid
 async function getGmailAccessToken() {
+  if (!loadDigestSettings().gmailEnabled) return null;
   const creds = loadGmailCredentials();
   const token = loadGmailToken();
   if (!creds || !token || !token.refresh_token) return null;
@@ -1083,10 +1112,11 @@ function gmailHtmlPage(message) {
 app.get('/api/gmail/status', (req, res) => {
   if (!isGmailRequestAllowed(req)) return res.status(403).json({ error: 'Not allowed.' });
   const token = loadGmailToken();
-  res.json({ configured: !!loadGmailCredentials(), connected: !!(token && token.refresh_token) });
+  res.json({ configured: !!loadGmailCredentials(), connected: loadDigestSettings().gmailEnabled && !!(token && token.refresh_token), enabled: loadDigestSettings().gmailEnabled, saving: loadDigestSettings().gmailSaveEnabled });
 });
 
 app.post('/api/gmail/connect', (req, res) => {
+  if (!loadDigestSettings().gmailEnabled) return res.status(403).json({ error: 'Enable Gmail in Privacy settings first.' });
   if (!isGmailRequestAllowed(req)) return res.status(403).json({ error: 'Not allowed.' });
   const creds = loadGmailCredentials();
   if (!creds) return res.status(503).json({ error: 'gmail-credentials.json was not found. Please finish the Google Cloud setup first.' });
@@ -1113,6 +1143,7 @@ app.post('/api/gmail/connect', (req, res) => {
 });
 
 app.get('/api/gmail/callback', async (req, res) => {
+  if (!loadDigestSettings().gmailEnabled) return res.status(403).send('Gmail is turned off.');
   if (!isGmailRequestAllowed(req)) return res.status(403).send('Not allowed.');
   const { code, state, error } = req.query;
 
@@ -1259,6 +1290,7 @@ function decodeGmailHeader(headers, name) {
 }
 
 app.get('/api/gmail/recent', async (req, res) => {
+  if (!loadDigestSettings().gmailEnabled) return res.status(403).json({ connected: false, error: 'Gmail is off. Enable it in Privacy settings first.' });
   if (!isGmailRequestAllowed(req)) return res.status(403).json({ error: 'Not allowed.' });
 
   let limit = parseInt(req.query.limit, 10);
@@ -1316,7 +1348,7 @@ app.get('/api/gmail/recent', async (req, res) => {
 
       // Saved as a normal record, fully searchable (RAG, keyword, and MCP) - this account has
       // explicitly asked for email content to be part of what RaSh and Cursor can search.
-      if (body) {
+      if (body && loadDigestSettings().gmailEnabled && loadDigestSettings().gmailSaveEnabled) {
         try {
           saveRecordToDb({
             form_name: `Email: ${subject} from ${sender} (${id})`,
@@ -1346,7 +1378,7 @@ app.get('/api/gmail/recent', async (req, res) => {
 app.post('/api/gmail/disconnect', async (req, res) => {
   if (!isGmailRequestAllowed(req)) return res.status(403).json({ error: 'Not allowed.' });
   const token = loadGmailToken();
-  if (token && token.refresh_token) {
+  if (loadDigestSettings().gmailEnabled && token && token.refresh_token) {
     try {
       await fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(token.refresh_token), { method: 'POST' });
     } catch (_) {}
@@ -2635,7 +2667,9 @@ app.post('/api/autofill-profile/learn', (req, res) => {
   res.json({ updated: true, field });
 });
 
-const DIGEST_SETTINGS_FILE = path.join(__dirname, 'digest-settings.json');
+const DIGEST_SETTINGS_FILE = TEST_MODE
+  ? (process.env.RASH_SETTINGS_PATH || path.join(path.dirname(process.env.RASH_DB_PATH || ''), 'privacy-test-settings.json'))
+  : path.join(__dirname, 'digest-settings.json');
 // A Google App Password (16 characters, needs 2FA on the account), kept separate from the OAuth
 // client in gmail-credentials.json - that file has no password in it and can't authenticate SMTP.
 // See attemptSendDigestEmail() for why this file, specifically, is what's needed here.
@@ -2644,9 +2678,14 @@ const GMAIL_SMTP_CREDENTIALS_FILE = path.join(__dirname, 'gmail-smtp-credentials
 function loadDigestSettings() {
   try {
     const raw = JSON.parse(fs.readFileSync(DIGEST_SETTINGS_FILE, 'utf8'));
-    return { recipient: typeof raw.recipient === 'string' ? raw.recipient : '' };
+    const consented = raw.privacyVersion === 1;
+    return { recipient: typeof raw.recipient === 'string' ? raw.recipient : '', privacyVersion: 1,
+      gmailEnabled: consented && raw.gmailEnabled === true,
+      gmailSaveEnabled: consented && raw.gmailSaveEnabled === true,
+      digestEnabled: consented && raw.digestEnabled === true,
+      voiceEnabled: consented && raw.voiceEnabled === true };
   } catch (_) {
-    return { recipient: '' };
+    return { recipient: '', privacyVersion: 1, gmailEnabled: false, gmailSaveEnabled: false, digestEnabled: false, voiceEnabled: false };
   }
 }
 
@@ -2782,6 +2821,7 @@ function loadGmailSmtpCredentials() {
 }
 
 async function attemptSendDigestEmail(digest) {
+  if (!loadDigestSettings().digestEnabled || TEST_MODE) return;
   const creds = loadGmailSmtpCredentials();
   if (!creds) {
     if (!loggedNoSmtpCredential) {
@@ -2791,11 +2831,9 @@ async function attemptSendDigestEmail(digest) {
     return;
   }
 
-  // The recipient in gmail-smtp-credentials.json is authoritative when present; the dashboard's
-  // saved address (digest-settings.json) is only a fallback for anyone using the Settings field
-  // instead of editing the credentials file directly.
+  // Deliver only to the address visible in the dashboard, never a hidden credential override.
   const settings = loadDigestSettings();
-  const recipient = creds.recipient || settings.recipient;
+  const recipient = settings.recipient;
   if (!recipient) return; // no one to send it to; the dashboard card is enough
 
   try {
@@ -2815,6 +2853,7 @@ async function attemptSendDigestEmail(digest) {
       </div>
     `;
 
+    if (!loadDigestSettings().digestEnabled) return;
     await transporter.sendMail({
       from: creds.address,
       to: recipient,
@@ -2849,15 +2888,25 @@ app.get('/api/digest/settings', (req, res) => {
 });
 
 app.post('/api/digest/settings', (req, res) => {
-  const recipient = String((req.body && req.body.recipient) || '').trim();
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) return res.status(400).json({ error: 'Expected settings as a JSON object.' });
+  const settings = loadDigestSettings();
+  const recipient = req.body.recipient === undefined ? settings.recipient : String(req.body.recipient || '').trim();
   if (recipient && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
     return res.status(400).json({ error: 'That does not look like a valid email address.' });
   }
-  saveDigestSettings({ recipient });
-  res.json({ success: true, recipient });
+  for (const key of ['gmailEnabled', 'gmailSaveEnabled', 'digestEnabled', 'voiceEnabled']) {
+    if (req.body[key] !== undefined) {
+      if (typeof req.body[key] !== 'boolean') return res.status(400).json({ error: 'Invalid switch value.' });
+      if (req.body[key] && req.body.confirmed !== true) return res.status(400).json({ error: 'Please accept the feature warning first.' });
+      settings[key] = req.body[key];
+    }
+  }
+  if (!settings.gmailEnabled) settings.gmailSaveEnabled = false;
+  saveDigestSettings({ ...settings, recipient });
+  res.json({ success: true, ...settings, recipient });
 });
 
-const server = app.listen(PORT, () => {
+const server = app.listen(PORT, '127.0.0.1', () => {
   console.log(`RaSh server running at http://localhost:${PORT}`);
 
   // Catch up on any record that has no embedding yet (old records, or ones saved while Ollama
@@ -2878,7 +2927,7 @@ const server = app.listen(PORT, () => {
   });
   setInterval(scanFiles, 5 * 60 * 1000);
 
-  startMcpServer();
+  // MCP is launched separately and explicitly; normal startup never exposes memory tools.
 
   // Every Sunday at 9:00 AM. Logged here so the schedule is verifiable without waiting a week.
   cron.schedule('0 9 * * 0', () => {

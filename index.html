@@ -4,9 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RaSh — Sovereign Cognitive Architecture</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -32,7 +29,7 @@
         <path d="M 25 40 L 50 55 M 75 40 L 50 55" stroke="url(#premiumGrad)" stroke-width="3" stroke-linecap="round"/>
       </svg>
       <div class="boot-status-text">
-        <span class="boot-dot"></span> INITIALIZING AIR-GAPPED KERNEL...
+        <span class="boot-dot"></span> OPENING LOCAL WORKSPACE...
       </div>
     </div>
   </div>
@@ -46,19 +43,19 @@
   <!-- X-Ray Mode Blueprint Telemetry HUD -->
   <div id="xray-hud" class="xray-hud-overlay hidden">
     <div class="xray-hud-panel top-left">
-      <div class="hud-label">AIR-GAP PROTOCOL</div>
+      <div class="hud-label">LOCAL MEMORY</div>
       <div class="hud-val green">SOCKET: 127.0.0.1:11434 (STRICT LOCAL)</div>
-      <div class="hud-val">OUTBOUND TRAFFIC: 0 BYTES / SEC (LOCKED)</div>
+      <div class="hud-val">EXTERNAL FEATURES: OPT-IN IN PRIVACY SETTINGS</div>
     </div>
     <div class="xray-hud-panel top-right">
       <div class="hud-label">STORAGE BUS</div>
       <div class="hud-val">ENGINE: BETTER-SQLITE3 WAL MODE</div>
-      <div class="hud-val green">ATOMIC COMMITS: ACTIVE</div>
+      <div class="hud-val green">STORAGE: LOCAL DATABASE</div>
     </div>
     <div class="xray-hud-panel bottom-left">
       <div class="hud-label">INFERENCE MATRIX</div>
-      <div class="hud-val">RUNTIME: OLLAMA 3.2:1B QUANTIZED</div>
-      <div class="hud-val green">VRAM LEAK CHECK: 0.00%</div>
+      <div class="hud-val">RUNTIME: LOCAL OLLAMA</div>
+      <div class="hud-val green">MEMORY USE: DEPENDS ON MODEL AND HARDWARE</div>
     </div>
   </div>
 
@@ -75,7 +72,7 @@
         </svg>
       </div>
       <div class="dropzone-title">Drop to ingest into RaSh</div>
-      <div class="dropzone-sub">TXT · PDF · MD · JSON — indexed locally, instantly</div>
+      <div class="dropzone-sub">TXT · PDF · MD · JSON — indexed locally</div>
     </div>
   </div>
 
@@ -151,7 +148,7 @@
           <span class="xray-pulse"></span>
           <span class="xray-text">X-RAY DEV</span>
         </button>
-        <button id="btn-open-login" class="nav-btn-secondary">Sign In</button>
+        <button id="btn-open-login" class="nav-btn-secondary">Open workspace</button>
         <button id="btn-open-signup" class="nav-btn-primary magnetic-btn">
           <span>Get Started</span>
           <span class="btn-sparkle">✦</span>
@@ -162,7 +159,7 @@
     <!-- 1. 3D Hero Stage with Parallax Shards -->
     <section class="hero-stage scroll-reveal">
       <div id="parallax-shards" class="hero-shards-layer">
-        <div class="data-shard shard-1"><code>[RASH] ENCRYPTED_WAL</code></div>
+        <div class="data-shard shard-1"><code>[RASH] SQLITE_WAL</code></div>
         <div class="data-shard shard-2"><code>MEM_NODE_405_LIVE</code></div>
         <div class="data-shard shard-3"><code>DOM_READ: TRUE</code></div>
         <div class="data-shard shard-4"><code>OLLAMA_3.2_OFFLINE</code></div>
@@ -170,7 +167,7 @@
 
       <div class="hero-capsule-badge">
         <span class="pulse-beacon emerald"></span>
-        <span class="badge-text">100% AIR-GAPPED • LOCAL RUNTIME</span>
+        <span class="badge-text">LOCAL BY DEFAULT • LOCAL RUNTIME</span>
       </div>
 
       <h1 class="hero-monument-title">
@@ -179,7 +176,7 @@
       </h1>
 
       <p class="hero-monument-subtext">
-        RaSh continuously indexes what you read, search, and work on through pure text streams. No cloud leaks. Zero screenshots. Decoded entirely on-device with local Ollama AI.
+        RaSh continuously indexes what you read, search, and work on through pure text streams. No screenshots. Nothing leaves your laptop unless you turn on Gmail, email digest or voice.
       </p>
 
       <div class="hero-action-matrix">
@@ -202,7 +199,7 @@
             </div>
             <div class="slab-telemetry">
               <span class="telemetry-pill">HOST: 127.0.0.1</span>
-              <span class="telemetry-pill">LLM: OLLAMA 3.2:1B</span>
+              <span class="telemetry-pill">LLM: LOCAL OLLAMA</span>
             </div>
           </div>
           <div class="slab-terminal-body">
@@ -213,7 +210,7 @@
             <div class="terminal-synthesis-node" id="hero-synthesis">
               <div class="synthesis-badge">
                 <span class="chip-dot"></span>
-                <span>RaSh's Answer</span>
+                <span>Example answer</span>
               </div>
               <div class="synthesis-text">
                 <span id="hero-answer-text"></span><span id="answer-cursor" class="cursor-blink hidden">_</span>
@@ -231,7 +228,7 @@
         <span class="marquee-item">SQLITE WAL STORAGE</span><span class="marquee-star">✦</span>
         <span class="marquee-item">PURE DOM EXTRACTION</span><span class="marquee-star">✦</span>
         <span class="marquee-item">LOCAL OLLAMA RUNTIME</span><span class="marquee-star">✦</span>
-        <span class="marquee-item">END-TO-END ENCRYPTED</span><span class="marquee-star">✦</span>
+        <span class="marquee-item">STORED ON THIS LAPTOP</span><span class="marquee-star">✦</span>
         <span class="marquee-item">NO CLOUD SUBSCRIPTIONS</span><span class="marquee-star">✦</span>
         <span class="marquee-item">ZERO SCREENSHOTS</span><span class="marquee-star">✦</span>
         <span class="marquee-item">SQLITE WAL STORAGE</span><span class="marquee-star">✦</span>
@@ -262,7 +259,7 @@
           <div class="bento-glow rose"></div>
           <div class="bento-content">
             <h3>Secret Vault</h3>
-            <p>Lock credentials and financial data behind a hardware Master PIN. Invisible to default search.</p>
+            <p>Vault records are hidden from default search and require a PIN in RaSh. The database and attachments are not encrypted on disk.</p>
             <div class="bento-visual flex-center">
               <span class="giant-icon">🔒</span>
             </div>
@@ -284,11 +281,11 @@
           <div class="bento-glow emerald"></div>
           <div class="bento-content">
             <h3>Zero Screen Recording</h3>
-            <p>We believe recording your pixels is a massive security flaw. RaSh decodes pure DOM text and local file byte-streams. Milliseconds to process, kilobytes to store.</p>
+            <p>We believe recording your pixels is a massive security flaw. RaSh decodes pure DOM text and local file byte-streams. Storage and processing costs depend on the content.</p>
             <div class="bento-visual mock-terminal">
               <code>> reading document.body.innerText...</code>
-              <code>> [SUCCESS] 4,203 characters saved.</code>
-              <code class="green">> 0 screen captures taken. Zero privacy leaks.</code>
+              <code>> Example: page text saved locally.</code>
+              <code class="green">> Text capture does not take screenshots.</code>
             </div>
           </div>
         </div>
@@ -305,17 +302,17 @@
         <div class="pipeline-step tilt-fx">
           <div class="step-number">01</div>
           <h3>Ambient Capture</h3>
-          <p>Text is silently extracted from your browser DOM or dropped files into your <code>inbox/</code> directory. No images, no video recording, zero disk clutter.</p>
+          <p>Text is silently extracted from your browser DOM or dropped files into your <code>inbox/</code> directory. No screen recording; saved files and indexes use disk space.</p>
         </div>
         <div class="pipeline-step tilt-fx">
           <div class="step-number">02</div>
           <h3>Atomic Storage</h3>
-          <p>Data is instantly written to a local SQLite WAL database on your SSD. Fully encrypted. Fully crash-proof.</p>
+          <p>Captured text is stored in a local SQLite database using WAL. The database and attachments are not encrypted on disk; keep backups.</p>
         </div>
         <div class="pipeline-step tilt-fx">
           <div class="step-number">03</div>
           <h3>Neural Synthesis</h3>
-          <p>When you ask a question, Ollama cross-references your database and generates an instant factual answer with citations.</p>
+          <p>When you ask a question, Ollama cross-references your database and generates an answer with sources that you should check.</p>
         </div>
       </div>
     </section>
@@ -329,26 +326,26 @@
         <div class="case-card tilt-fx">
           <div class="case-icon">💡</div>
           <h3>For Founders</h3>
-          <p>Instantly recall pitch deck metrics, investor feedback, and meeting notes without digging through Google Docs.</p>
+          <p>Search saved text from pitch decks, feedback and notes.</p>
         </div>
         <div class="case-card tilt-fx">
           <div class="case-icon">⚡</div>
           <h3>For Engineers</h3>
-          <p>Never lose a terminal command, database config, or API snippet. Search your entire technical history by context.</p>
+          <p>Search commands and API snippets captured in your saved browsing text.</p>
         </div>
         <div class="case-card tilt-fx">
           <div class="case-icon">🔬</div>
           <h3>For Researchers</h3>
-          <p>Index thousands of PDF abstracts locally. Ask your AI to summarize core findings instantly.</p>
+          <p>Save research text locally and ask questions with supporting sources.</p>
         </div>
       </div>
 
       <!-- Maximum Intelligence Procedural Role Simulator -->
       <div class="role-simulator tilt-fx scroll-reveal">
         <div class="simulator-inner">
-          <div class="simulator-badge">NEURAL WORKFLOW HEURISTIC</div>
+          <div class="simulator-badge">WORKFLOW EXAMPLES</div>
           <h3>Enter Any Profession, Job, or Business</h3>
-          <p>See exactly how RaSh's local cognitive architecture adapts to your exact daily responsibilities.</p>
+          <p>Illustrative workflow examples, selected from templates; this is not a live model or a compliance guarantee.</p>
           
           <div class="role-border-beam-wrapper">
             <div class="role-border-beam-glow"></div>
@@ -361,7 +358,7 @@
           <div class="role-terminal hidden" id="role-terminal">
             <div class="terminal-bar">
               <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
-              <span class="term-title">rash-chain-of-thought-engine • localhost</span>
+              <span class="term-title">example-workflow • localhost</span>
             </div>
             
             <div class="role-terminal-body">
@@ -386,77 +383,14 @@
     <section id="manifesto" class="manifesto-section scroll-reveal">
       <div class="manifesto-content">
         <h2 class="manifesto-text">We don't want your data. <br/> <span class="text-laser-gradient">Period.</span></h2>
-        <p>In an era where every cloud provider trains models on your private life, RaSh stands as an air-gapped fortress. No telemetry. No hidden APIs. What happens on your machine stays on your machine.</p>
+        <p>Nothing leaves your laptop unless you turn on Gmail, email digest or voice.</p>
       </div>
     </section>
 
-    <section class="metrics-section scroll-reveal">
-      <div class="metrics-grid">
-        <div class="metric-card tilt-fx">
-          <div class="metric-value">< 15<span class="metric-unit">ms</span></div>
-          <div class="metric-label">Local Query Latency</div>
-        </div>
-        <div class="metric-card tilt-fx">
-          <div class="metric-value">100<span class="metric-unit">%</span></div>
-          <div class="metric-label">Cloud Independence</div>
-        </div>
-        <div class="metric-card tilt-fx">
-          <div class="metric-value">~1.2<span class="metric-unit">GB</span></div>
-          <div class="metric-label">VRAM Footprint</div>
-        </div>
-      </div>
-    </section>
+
 
     <!-- 7. Local vs Cloud & Legacy Screen Loggers -->
-    <section id="compare" class="compare-section scroll-reveal">
-      <div class="section-tracer-tag center">CLEAR COMPARISON</div>
-      <h2 class="section-monument-head center">Why RaSh is Built Different</h2>
-      
-      <div class="compare-table-wrap">
-        <table class="compare-table">
-          <thead>
-            <tr>
-              <th>What Matters</th>
-              <th class="col-rash"><span class="rash-highlight">RaSh (Silent Text Memory)</span></th>
-              <th>Screen Recorders (e.g. Recall)</th>
-              <th>Cloud AI Chatbots</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>How it captures info</strong></td>
-              <td class="col-rash">Reads text silently in the background</td>
-              <td class="legacy-dim">Takes heavy screenshots every 5 seconds</td>
-              <td class="legacy-dim">You must copy-paste everything manually</td>
-            </tr>
-            <tr>
-              <td><strong>Where it is stored</strong></td>
-              <td class="col-rash">Crash-proof local folder on your computer</td>
-              <td class="legacy-dim">Unprotected plain files on disk</td>
-              <td class="legacy-dim">Saved on company cloud servers</td>
-            </tr>
-            <tr>
-              <td><strong>Disk Space Needed</strong></td>
-              <td class="col-rash">Barely 500 KB a day (Pure text)</td>
-              <td class="legacy-dim">25+ GB of heavy images every month</td>
-              <td class="legacy-dim">Expensive cloud subscriptions</td>
-            </tr>
-            <tr>
-              <td><strong>Search Speed</strong></td>
-              <td class="col-rash">Instant (< 15ms) on your device</td>
-              <td class="legacy-dim">Slowed down by image reading errors</td>
-              <td class="legacy-dim">2 to 3 seconds waiting on internet</td>
-            </tr>
-            <tr>
-              <td><strong>Privacy & Leaks</strong></td>
-              <td class="col-rash">100% Private, zero cloud, zero leaks</td>
-              <td class="legacy-dim">Risk of screen leaks and password grabs</td>
-              <td class="legacy-dim">Used to train external public models</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+
 
     <!-- 8. Interactive Technical FAQ Accordion -->
     <section id="faq" class="faq-section scroll-reveal">
@@ -466,23 +400,23 @@
       <div class="faq-grid">
         <div class="faq-item">
           <button class="faq-question">Will running local AI slow down my computer? <span class="faq-icon">+</span></button>
-          <div class="faq-answer"><p>No. RaSh utilizes highly quantized local models on Ollama (Llama 3.2:1B) that consume roughly ~1.2GB of VRAM. It idles silently in the background and only uses compute during active queries.</p></div>
+          <div class="faq-answer"><p>Local AI uses memory and processing power. Speed and memory use depend on your hardware, model and saved content; background indexing also uses compute.</p></div>
         </div>
         <div class="faq-item">
           <button class="faq-question">Why use pure text reading instead of taking screenshots? <span class="faq-icon">+</span></button>
-          <div class="faq-answer"><p>Taking constant screenshots is a privacy hazard and fills your hard drive with gigabytes of images. Optical character recognition (OCR) also makes mistakes on tables and codes. RaSh reads clean text, taking milliseconds to process and zero storage bloat.</p></div>
+          <div class="faq-answer"><p>RaSh captures page text rather than screenshots. Storage grows with captured text, indexes and attachments.</p></div>
         </div>
         <div class="faq-item">
-          <button class="faq-question">How do you guarantee my data never touches the cloud? <span class="faq-icon">+</span></button>
-          <div class="faq-answer"><p>RaSh is completely air-gapped. There are no AWS servers, no telemetry trackers, and no external API keys. Your memory database is stored strictly in a local SQLite file on your own SSD.</p></div>
+          <button class="faq-question">When can data leave my laptop? <span class="faq-icon">+</span></button>
+          <div class="faq-answer"><p>Nothing leaves your laptop unless you turn on Gmail, email digest or voice. Each feature starts off and explains the destination before you enable it.</p></div>
         </div>
         <div class="faq-item">
           <button class="faq-question">What happens if my machine crashes? Is my memory lost? <span class="faq-icon">+</span></button>
-          <div class="faq-answer"><p>RaSh uses SQLite in WAL (Write-Ahead Logging) mode. This provides crash-proof storage, meaning every memory node is saved atomically. Even during power failures, your database resists corruption.</p></div>
+          <div class="faq-answer"><p>SQLite WAL helps recover committed transactions after a crash, but it cannot prevent every kind of corruption or disk failure. Keep backups.</p></div>
         </div>
         <div class="faq-item">
           <button class="faq-question">Do I have total control to delete or export my memories? <span class="faq-icon">+</span></button>
-          <div class="faq-answer"><p>Yes. You can instantly export your entire database as a single backup JSON file, or permanently delete individual nodes with a single click. When you delete, it is erased immediately.</p></div>
+          <div class="faq-answer"><p>You can export accessible records as JSON and delete records from RaSh. Export is not a complete backup of attachments, and deletion does not securely erase disk remnants or backups.</p></div>
         </div>
       </div>
     </section>
@@ -513,23 +447,20 @@
       <div class="auth-top">
         <div class="auth-brand-block">
           <span class="auth-star">✦</span>
-          <h3 id="auth-modal-title">Sign In to RaSh</h3>
+          <h3 id="auth-modal-title">Open local workspace</h3>
         </div>
         <button id="btn-close-auth" class="btn-cross-close">✕</button>
       </div>
 
       <form id="form-auth" class="auth-form-body">
-        <p id="auth-modal-desc" class="auth-explainer">Enter your local workspace credentials to access your personal memory database.</p>
+        <p id="auth-modal-desc" class="auth-explainer">Choose a display name for this browser. This is not an account, authentication, or a security lock.</p>
         <div class="input-stack">
-          <label for="auth-email">Workspace ID</label>
-          <input type="text" id="auth-email" placeholder="e.g., rangesh" required autocomplete="username" />
+          <label for="auth-email">Display name</label>
+          <input type="text" id="auth-email" placeholder="e.g., rangesh" required autocomplete="off" />
         </div>
-        <div class="input-stack">
-          <label for="auth-password">Security Passkey</label>
-          <input type="password" id="auth-password" placeholder="••••••••" required autocomplete="current-password" />
-        </div>
+
         <div class="auth-actions-row">
-          <button type="button" id="btn-switch-auth-mode" class="auth-mode-link">Need an account? Sign up</button>
+          <button type="button" id="btn-switch-auth-mode" hidden class="auth-mode-link">Local workspace</button>
           <button type="submit" class="btn-laser-compact magnetic-btn" id="btn-auth-submit">Enter Workspace →</button>
         </div>
       </form>
@@ -539,38 +470,9 @@
   <!-- ======================================================== -->
   <!-- VIEW 3: PERSONAL WORKSPACE DASHBOARD                     -->
   <!-- ======================================================== -->
-  <div id="view-app" class="view-section hidden">
+  <div id="view-app" class="view-section hidden"><section id="privacy-controls" class="digest-card" style="margin:24px;padding:24px"><h2>Privacy settings</h2><p>Nothing leaves your laptop unless you turn on Gmail, email digest or voice.</p><p>Previous external permissions have been reset. The Vault PIN is not disk encryption.</p></section>
     
-    <!-- Living Telemetry Ribbon -->
-    <div class="app-telemetry-ribbon">
-      <div class="telemetry-ribbon-content">
-        <div class="telemetry-status-unit">
-          <span class="beacon-circle emerald"></span>
-          <span>AIR-GAPPED RUNTIME: <strong>OLLAMA 3.2:1B (OFFLINE)</strong></span>
-        </div>
-        <div class="telemetry-bar-sep">/</div>
-        <div class="telemetry-status-unit">
-          <span class="telemetry-star-icon">✦</span>
-          <span>VRAM: <strong id="telemetry-vram">1.18 GB</strong></span>
-        </div>
-        <div class="telemetry-bar-sep">/</div>
-        <div class="telemetry-status-unit">
-          <span class="telemetry-star-icon">◈</span>
-          <span>LATENCY: <strong id="telemetry-latency">12ms</strong></span>
-        </div>
-        <div class="telemetry-bar-sep">/</div>
-        <div class="telemetry-status-unit">
-          <span class="telemetry-star-icon">⟳</span>
-          <span>SOCKET: <strong id="telemetry-socket">127.0.0.1:11434</strong></span>
-        </div>
-        <div class="telemetry-bar-sep">/</div>
-        <div class="telemetry-status-unit">
-          <span class="telemetry-star-icon">✦</span>
-          <span>SOVEREIGN ARCHITECTURE: <strong>ZERO SCREENSHOTS • DOM ONLY</strong></span>
-        </div>
-      </div>
-    </div>
-
+    <div class="app-telemetry-ribbon"><p>Nothing leaves your laptop unless you turn on Gmail, email digest or voice.</p></div>
     <header class="app-command-header">
       <div class="command-brand-wrap">
         <svg class="rash-pro-logo sm" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
@@ -636,7 +538,7 @@
           <!-- Drawer moved outside to prevent shrinking -->
           <div id="ask-response-box" class="synthesized-drawer hidden">
             <div class="drawer-topbar">
-              <div class="drawer-title-chip"><span class="pulsing-core"></span><span>RaSh's Answer</span></div>
+              <div class="drawer-title-chip"><span class="pulsing-core"></span><span>Example answer</span></div>
               <button id="btn-close-ask" class="btn-cross-close">✕</button>
             </div>
             <div id="ask-answer-text" class="drawer-response-text"></div>

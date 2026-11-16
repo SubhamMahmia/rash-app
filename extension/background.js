@@ -3,7 +3,7 @@
 // answers questions (file finder + Ask), and opens found files.
 // Never captures screenshots or pixels.
 
-const SERVER = "http://localhost:3000";
+const SERVER = "http://127.0.0.1:3000";
 
 // Words that suggest the user is asking for a file on their laptop
 const FILE_HINTS = /\b(file|files|assignment|document|pdf|doc|docx|ppt|pptx|xls|xlsx|resume|report|photo|picture|image|download|downloaded)\b|where is my|find my|give me my|show me my/i;
@@ -42,8 +42,19 @@ function scrubSensitive(text) {
     .replace(/\b\d{4,8}\b(?=[^\d\n]{0,25}\b(?:otp|code|pin|passcode)\b)/gi, "[removed]");
 }
 
+// Run on worker startup as well as installation, so an existing profile fails closed.
+async function migratePrivacyPermissions() {
+  const previous = await chrome.storage.local.get(['rashPrivacyVersion', 'rashWakeWordEnabled']);
+  if (previous.rashPrivacyVersion !== 1) {
+    await chrome.storage.local.set({ rashPrivacyVersion: 1, rashWakeWordEnabled: false, rashWakeWordEnabledV1: false,
+      rashPrivacyResetNotice: previous.rashWakeWordEnabled === true ? 'Previously enabled wake-word listening was turned off.' : 'External features are off until you enable them in Privacy settings.' });
+  }
+}
+migratePrivacyPermissions().catch(() => {});
+
 // First install: master switch starts OFF
 chrome.runtime.onInstalled.addListener(async () => {
+  await migratePrivacyPermissions();
   const { rashEnabled } = await chrome.storage.local.get("rashEnabled");
   if (rashEnabled === undefined) {
     await chrome.storage.local.set({ rashEnabled: false });
@@ -244,6 +255,12 @@ function updateChat(change) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === 'RASH_PRIVACY_GET' || message.type === 'RASH_PRIVACY_SET') {
+    gmailRequest('/api/digest/settings', message.type === 'RASH_PRIVACY_SET' ? {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(message.settings || {})
+    } : undefined).then(sendResponse);
+    return true;
+  }
   // Add messages to the shared conversation (kept to the last CHAT_MAX)
   if (message.type === "RASH_CHAT_APPEND") {
     const clean = (Array.isArray(message.items) ? message.items : []).slice(0, 5).map(cleanChatItem).filter(Boolean);

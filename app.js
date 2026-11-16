@@ -4,7 +4,7 @@
  * ==============================================================================
  * RASH CORE SYSTEMS - LOCAL COGNITIVE ARCHITECTURE
  * MODULE: Main Application Logic (app.js)
- * VERSION: 4.0.0 (Production Release - Cinematic FLIP & Bulletproof Decryption)
+ * VERSION: 4.0.0 (Local workspace interface)
  * ==============================================================================
  */
 
@@ -731,7 +731,7 @@ if (SpeechRecognition) {
   recognition.onstart = () => {
     isListening = true;
     if (btnMic) btnMic.classList.add('listening');
-    if (inputAsk) inputAsk.placeholder = 'Listening securely...';
+    if (inputAsk) inputAsk.placeholder = 'Listening (browser speech service)...';
   };
 
   recognition.onresult = (event) => {
@@ -759,44 +759,16 @@ function stopListening() {
 }
 
 if (btnMic) {
-  btnMic.addEventListener('click', () => {
+  btnMic.addEventListener('click', async () => {
     if (!recognition) return;
     if (isListening) recognition.stop();
     else {
       if (inputAsk) inputAsk.value = '';
+      if (!(await readPrivacySettings()).voiceEnabled) { showToast('Voice is off. Enable it in Privacy settings first.'); return; }
       recognition.start();
     }
   });
 }
-
-const telVram = document.getElementById('telemetry-vram');
-const telLatency = document.getElementById('telemetry-latency');
-
-function tickTelemetry() {
-  if (!telVram || !telLatency) return;
-  const vramVal = (1.18 + (Math.random() - 0.5) * 0.04).toFixed(2);
-  const latVal = Math.max(1, Math.round(12 + (Math.random() - 0.5) * 4));
-
-  [telVram, telLatency].forEach((el) => {
-    el.classList.add('tick-flash');
-    setTimeout(() => {
-      el.classList.remove('tick-flash');
-    }, 300);
-  });
-
-  setTimeout(() => {
-    telVram.textContent = `${vramVal} GB`;
-    telLatency.textContent = `${latVal}ms`;
-  }, 150);
-}
-
-function scheduleTelemetryTick() {
-  setTimeout(() => {
-    tickTelemetry();
-    scheduleTelemetryTick();
-  }, 3500 + Math.random() * 2000);
-}
-scheduleTelemetryTick();
 
 // ==============================================================================
 // 7. MAXIMUM INTELLIGENCE PROCEDURAL ROLE SIMULATOR
@@ -827,11 +799,11 @@ if (btnSimulate) {
 
     if (role.match(/ca|chartered|account|tax|audit|finance|bank|wealth/)) {
       domain = 'tax returns, audit workpapers, and fiscal models';
-      painPoint = 'eliminating the catastrophic risk of leaking client P&L records';
+      painPoint = 'keeping captured text on this laptop by default';
       action = 'cross-reference multi-year fiscal statements to identify compliance discrepancies';
     } else if (role.match(/doctor|physician|surgeon|clinic|nurse|medical/)) {
       domain = 'diagnostic histories and patient consultation notes';
-      painPoint = 'maintaining strict HIPAA compliance with zero external data transmission';
+      painPoint = 'searching saved text locally; no compliance certification is claimed';
       action = 'reconstruct complex patient symptom timelines securely';
     } else if (role.match(/dev|engineer|program|coder|tech|software/)) {
       domain = 'terminal outputs, stack traces, and architecture RFCs';
@@ -839,7 +811,7 @@ if (btnSimulate) {
       action = 'recall exact commands and debug tracebacks with semantic accuracy';
     } else if (role.match(/law|attorney|legal|advocate/)) {
       domain = 'case-law precedents and confidential client affidavits';
-      painPoint = 'guaranteeing attorney-client privilege is completely air-gapped';
+      painPoint = 'searching your saved references locally';
       action = 'pull exact clauses and precedent citations instantly';
     } else if (role.match(/founder|ceo|exec|manage|director/)) {
       domain = 'strategic KPIs, 1:1 notes, and board meeting transcripts';
@@ -854,7 +826,7 @@ if (btnSimulate) {
 
     const cotSteps = [
       `> Parsing structural constraints for: ${capRole}...`,
-      '> Identifying air-gapped security boundary & volume metrics...',
+      '> Selecting an example local workflow...',
       '> Generating isolated memory routing strategy...'
     ];
 
@@ -873,7 +845,7 @@ if (btnSimulate) {
         setTimeout(() => {
           if (roleFinalOutput) roleFinalOutput.classList.remove('hidden');
 
-          const finalAnswer = `As a ${capRole}, RaSh operates as your private sovereign intelligence. By continuously indexing your ${domain} strictly on your local SSD, you can ${action} — ${painPoint}.`;
+          const finalAnswer = `As a ${capRole}, RaSh operates as your local memory assistant. By continuously indexing your ${domain} strictly on your local SSD, you can ${action} — ${painPoint}.`;
 
           let charIdx = 0;
 
@@ -956,9 +928,9 @@ function openAuthModal(signup = false) {
   const submitEl = document.getElementById('btn-auth-submit');
   const switchEl = document.getElementById('btn-switch-auth-mode');
 
-  if (titleEl) titleEl.innerText = isSignUpMode ? 'Initialize Node' : 'Sign In to RaSh';
+  if (titleEl) titleEl.innerText = 'Open local workspace';
   if (submitEl) submitEl.innerText = isSignUpMode ? 'Deploy Workspace →' : 'Enter Workspace →';
-  if (switchEl) switchEl.innerText = isSignUpMode ? 'Already have an account? Sign in' : 'Need an account? Sign up';
+  if (switchEl) switchEl.hidden = true;
 
   if (modalAuth) modalAuth.classList.remove('hidden');
   if (authEmail) authEmail.focus();
@@ -1003,7 +975,7 @@ if (document.getElementById('form-auth')) {
 
     if (modalAuth) modalAuth.classList.add('hidden');
     syncView();
-    showToast(`Workspace unlocked for ${currentUser}`);
+    showToast(`Local workspace opened for ${currentUser}`);
   });
 }
 
@@ -1013,7 +985,7 @@ if (document.getElementById('btn-signout')) {
     isVaultUnlocked = false;
     vaultToken = null;
     localStorage.removeItem('rash_user_authenticated');
-    showToast('Workspace fully air-gapped and locked.');
+    showToast('Workspace view closed. This is not a security lock.');
     syncView();
   });
 }
@@ -1145,7 +1117,7 @@ function renderCards() {
               <span class="node-badge">${escapeHTML(item.category || 'General')}</span>
             </div>
             <div class="node-preview">
-              ${isLocked ? '🔒 HIGHLY CLASSIFIED — Master PIN required for decryption.' : escapeHTML(item.content)}
+              ${isLocked ? '🔒 HIGHLY CLASSIFIED — PIN required to view this record; not encrypted on disk.' : escapeHTML(item.content)}
             </div>
             ${
               tagsArray.length > 0
@@ -1422,7 +1394,7 @@ function openInspector(record, sourceElement = null, isLocalUnlock = false) {
       if (isLocalUnlock) {
         let finalContent = record.content;
         if (finalContent.includes('LOCKED CONTENT')) {
-          finalContent = 'Decrypted Payload:\n\n[Classified Data Block Unlocked]';
+          finalContent = 'Record content:\n\n[Classified Data Block Unlocked]';
         }
         runCryptoScramble(inspectContent, finalContent);
       } else {
@@ -1714,7 +1686,7 @@ if (document.getElementById('pin-form')) {
           }
 
           if (pinModal) pinModal.classList.add('hidden');
-          showToast('Isolating and Decrypting Node...');
+          showToast('Opening Vault record...');
           openInspector(tempUnlockedRecord, tempUnlockedRecord.sourceElement, true);
         } else {
           isVaultUnlocked = true;
@@ -2110,3 +2082,43 @@ if (document.getElementById('btn-autofill-save')) {
 
 // Final execution trigger to mount UI
 syncView();
+// Explicit feature consent; the existing settings API remains the source of truth.
+async function readPrivacySettings() {
+  try { const res = await fetch('/api/digest/settings'); return res.ok ? await res.json() : {}; }
+  catch (_) { return {}; }
+}
+const privacyControls = document.getElementById('privacy-controls');
+const privacyWarnings = {
+  gmailEnabled: 'RaSh sends authorization tokens and inbox requests to Google Gmail to read your messages.',
+  gmailSaveEnabled: 'RaSh stores subjects, senders, message IDs and bodies in the unencrypted local memory database, where local searches can use them.',
+  digestEnabled: 'RaSh sends your memory-derived weekly summary and recipient address through Gmail SMTP to the configured recipient.',
+  voiceEnabled: 'Your microphone audio may be sent to your browser speech provider (Google in Chrome) for speech recognition while listening.'
+};
+if (privacyControls) {
+  for (const [key, label] of Object.entries({gmailEnabled:'Gmail reading',gmailSaveEnabled:'Save Gmail to memory',digestEnabled:'Email digest',voiceEnabled:'Voice'})) {
+    const row=document.createElement('label'), box=document.createElement('input');
+    box.type='checkbox'; box.dataset.privacy=key; box.disabled=true;
+    row.style.cssText='display:block;margin:12px 0;cursor:pointer';
+    row.append(box, document.createTextNode(' '+label)); privacyControls.appendChild(row);
+    box.addEventListener('change',async()=>{
+      const enabled=box.checked; box.disabled=true;
+      if (enabled && !window.confirm(privacyWarnings[key])) { box.checked=false; await refreshPrivacyControls(); return; }
+      if (key==='voiceEnabled' && !enabled && recognition) recognition.abort();
+      try {
+        const res=await fetch('/api/digest/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({[key]:enabled,confirmed:enabled})});
+        if(!res.ok)throw Error('Could not save privacy settings.');
+      } catch(err) { showToast(err.message); }
+      await refreshPrivacyControls();
+    });
+  }
+}
+async function refreshPrivacyControls() {
+  const settings=await readPrivacySettings();
+  if(privacyControls)privacyControls.querySelectorAll('input[data-privacy]').forEach(box=>{
+    box.checked=settings[box.dataset.privacy]===true;
+    box.disabled=settings.privacyVersion!==1 || (box.dataset.privacy==='gmailSaveEnabled' && !settings.gmailEnabled);
+  });
+  if(!settings.voiceEnabled && recognition && isListening)recognition.abort();
+}
+refreshPrivacyControls();
+setInterval(refreshPrivacyControls,1000);

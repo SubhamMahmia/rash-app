@@ -1,6 +1,6 @@
 // RaSh MCP server - exposes saved memories to MCP clients (Cursor, etc.) over HTTP+SSE.
 //
-// Runs as a child process of server.js, which means it cannot literally share the parent's
+// Runs only when explicitly enabled, separately from server.js. It cannot share the server's
 // better-sqlite3 object: a child process has its own memory. It opens the SAME rash.db file in
 // READ-ONLY mode instead. SQLite's WAL journal allows many readers alongside the single writer in
 // server.js, so this never blocks or corrupts the main server's writes, and being read-only makes
@@ -11,13 +11,23 @@
 
 const path = require('path');
 const crypto = require('crypto');
+const fs = require('fs');
+if (process.env.RASH_MCP_ENABLED !== '1') {
+  console.log('MCP is off. Set RASH_MCP_ENABLED=1 only after approving access by your MCP client.');
+  process.exit(0);
+}
+const tokenFile = process.env.RASH_MCP_TOKEN_PATH || path.join(__dirname, '.rash-mcp-token');
+if (!fs.existsSync(tokenFile)) fs.writeFileSync(tokenFile, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
+const authToken = fs.readFileSync(tokenFile, 'utf8').trim();
+if (!/^[a-f0-9]{64}$/.test(authToken)) throw new Error('Invalid MCP token file.');
 const express = require('express');
 const Database = require('better-sqlite3');
 const sqliteVec = require('sqlite-vec');
 
 const PORT = Number(process.env.RASH_MCP_PORT || 3001);
-const DB_FILE = path.join(__dirname, 'rash.db');
+const DB_FILE = process.env.RASH_DB_PATH || path.join(__dirname, 'rash.db');
 const EMBED_MODEL = process.env.RASH_EMBED_MODEL || 'nomic-embed-text';
+if (/(?:^|[:\-])cloud(?:$|[:\-])/i.test(EMBED_MODEL)) throw new Error('MCP requires a local embedding model.');
 const EMBED_DIMENSIONS = 768;
 const EMBED_MAX_DISTANCE = Number(process.env.RASH_EMBED_MAX_DISTANCE || 0.55);
 const SERVER_NAME = 'rash';
@@ -62,10 +72,17 @@ const VISIBLE = 'is_sensitive = 0 OR is_sensitive IS NULL';
 
 async function embedQuestion(text) {
   try {
+    const check = await fetch('http://127.0.0.1:11434/api/show', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: EMBED_MODEL }),
+      redirect: 'error', signal: AbortSignal.timeout(5000)
+    });
+    const info = await check.json();
+    if (!check.ok || !info.model_info || info.remote_model || info.remote_host) return null;
     const res = await fetch('http://127.0.0.1:11434/api/embeddings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: EMBED_MODEL, prompt: String(text).slice(0, 6000) }),
+      redirect: 'error', signal: AbortSignal.timeout(15000),
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -226,6 +243,16 @@ async function handleRpc(message) {
 }
 
 const app = express();
+app.use((req, res, next) => {
+  const supplied = String(req.headers.authorization || '');
+  const expected = 'Bearer ' + authToken;
+  if (req.headers.origin || !['127.0.0.1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) ||
+      !['127.0.0.1:' + PORT, 'localhost:' + PORT].includes(req.headers.host) ||
+      Buffer.byteLength(supplied) !== Buffer.byteLength(expected) || !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
+    return res.status(403).json({ error: 'MCP requires an authorized local client.' });
+  }
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 
 // ---------------------------------------------------------------------------
@@ -304,8 +331,8 @@ app.get('/health', (req, res) => {
   res.json({ ok: true, records: total, vectorSearch: vectorSearchAvailable, tools: TOOLS.map((t) => t.name) });
 });
 
-const server = app.listen(PORT, () => {
-  console.log(`[MCP] RaSh MCP server on http://localhost:${PORT}/sse (${TOOLS.length} tools, read-only)`);
+const server = app.listen(PORT, '127.0.0.1', () => {
+  console.log(`[MCP] RaSh MCP server on http://127.0.0.1:${PORT}/sse (${TOOLS.length} tools, read-only)`);
 });
 
 server.on('error', (err) => {

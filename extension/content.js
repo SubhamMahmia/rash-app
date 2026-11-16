@@ -183,7 +183,7 @@
   const host = document.createElement("div");
   host.id = "rash-widget-host";
   host.style.cssText = "all:initial;position:fixed;top:0;right:0;width:0;height:0;z-index:2147483647;";
-  const shadow = host.attachShadow({ mode: "open" });
+  const shadow = host.attachShadow({ mode: "closed" });
   shadow.innerHTML = `
     <style>
       :host { all: initial; }
@@ -769,6 +769,20 @@ ${THEME_CSS}
     if (e.key === "Escape" && panelOpen) closePanel();
   });
 
+  function privacySettings() {
+    return new Promise(resolve => safeSend({ type: "RASH_PRIVACY_GET" }, res => resolve(res && res.ok ? res.data : {})));
+  }
+  function stopAllVoice() {
+    if (recognizer) { try { recognizer.abort(); } catch (_) {} }
+    stopWakeRecognizer();
+    if (wakeRecognizer) { try { wakeRecognizer.abort(); } catch (_) {} }
+    setWakeToggleUI(false);
+    try { chrome.storage.local.set({ rashWakeWordEnabledV1: false }); } catch (_) {}
+  }
+  setInterval(async () => {
+    if ((listening || wakeShouldRun) && !(await privacySettings()).voiceEnabled) stopAllVoice();
+  }, 1000);
+
   // ---------- Push-to-talk microphone ----------
   const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognizer = null;
@@ -799,7 +813,7 @@ ${THEME_CSS}
     micBtn.style.display = "none"; // browser doesn't support speech recognition
   }
 
-  micBtn.addEventListener("click", () => {
+  micBtn.addEventListener("click", async () => {
     if (!recognizer) return;
     if (listening) {
       recognizer.stop();
@@ -810,6 +824,7 @@ ${THEME_CSS}
     }
     openPanel();
     try {
+      if (!(await privacySettings()).voiceEnabled) { setStatus("Voice is off. Enable it in Options first."); return; }
       recognizer.start();
       listening = true;
       micBtn.classList.add("listening");
@@ -823,7 +838,7 @@ ${THEME_CSS}
   // ---------- "Hey RaSh, turn on / turn off" wake phrase ----------
   // A separate, continuous recognizer from the push-to-talk mic above. Off by default; nothing about
   // what is heard is saved anywhere, it is only checked in memory against the two phrases below.
-  const WAKE_ENABLED_KEY = "rashWakeWordEnabled"; // shared across tabs, like rashEnabled
+  const WAKE_ENABLED_KEY = "rashWakeWordEnabledV1"; // legacy permission is deliberately not reused
   const WAKE_NOTICE_KEY = "rashWakeNoticeSeen"; // the one-time consent notice, shown once ever
   const WAKE_WORD = "(?:hey\\s+)?(?:rash|rashe|rasch|rach|rush|rosh|rosch|roach|roche|raj|ra\\s*sh)\\b";
   const WAKE_ON = new RegExp(WAKE_WORD + ".{0,12}\\bturn(?:ed)?\\s+on\\b", "i");
@@ -840,7 +855,6 @@ ${THEME_CSS}
     const words = text.toLowerCase().replace(/[^a-z\s]/g, "").trim().split(/\s+/);
     const candidate = words.slice(0, 3).find((w) => w.length >= 3 && w.length <= 6 && !WAKE_FALLBACK_SKIP.has(w));
     if (candidate) {
-      console.log("[RaSh Voice] possible unmatched wake phrase:", JSON.stringify(text), "- candidate word:", candidate);
     }
   }
 
@@ -880,7 +894,6 @@ ${THEME_CSS}
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
         const text = ((result[0] && result[0].transcript) || "").trim();
-        console.log("[RaSh Voice] onresult:", i, "isFinal:", result.isFinal, "text:", JSON.stringify(text));
         if (!text) continue;
         wakeErrorStreak = 0;
         if (WAKE_HEARD.test(text) || WAKE_ON.test(text) || WAKE_OFF.test(text)) markWakeHeard();
@@ -903,7 +916,6 @@ ${THEME_CSS}
         } else if (isOff) {
           action = "off";
         }
-        console.log("[RaSh Voice] match check:", { text: text, matchedOn: isOn, matchedOff: isOff, action: action, currentlyEnabled: enabled, isFinal: result.isFinal });
         if (action === "on" && !enabled) {
           wakeHandledIndices.add(i);
           setEnabledLocally(true);
@@ -921,7 +933,6 @@ ${THEME_CSS}
 
     wakeRecognizer.onerror = (event) => {
       const err = event.error;
-      console.log("[RaSh Voice] onerror:", err);
       if (err === "no-speech") return; // harmless; onend will restart it
       if (err === "audio-capture" || err === "not-allowed" || err === "service-not-allowed") {
         // The mic is unavailable or access was denied/revoked; stop, and don't keep re-prompting
@@ -938,7 +949,6 @@ ${THEME_CSS}
 
     wakeRecognizer.onend = () => {
       wakeActive = false;
-      console.log("[RaSh Voice] onend");
       if (!wakeShouldRun || document.hidden) return; // paused (tab hidden) or turned off: do not restart
       if (wakeErrorStreak > 6) {
         wakeShouldRun = false;
@@ -951,17 +961,16 @@ ${THEME_CSS}
     };
   }
 
-  function startWakeRecognizer() {
+  async function startWakeRecognizer() {
     if (!wakeShouldRun || wakeActive || document.hidden) return;
     ensureWakeRecognizer();
     if (!wakeRecognizer) return;
     try {
+      if (!(await privacySettings()).voiceEnabled || !wakeShouldRun || document.hidden || wakeActive) return;
       wakeRecognizer.start();
       wakeActive = true;
       wakeHandledIndices = new Set(); // a fresh listening session: forget which utterances were already handled
-      console.log("[RaSh Voice] SpeechRecognition.start() called successfully");
     } catch (e) {
-      console.log("[RaSh Voice] SpeechRecognition.start() threw:", e && e.message);
       // start() throws if called while already starting; the existing onend/onerror cycle will retry
     }
   }
@@ -1001,12 +1010,13 @@ ${THEME_CSS}
     wakeNoticeEl.setAttribute("role", "dialog");
     wakeNoticeEl.setAttribute("aria-label", "Turn on 'Hey RaSh' listening");
     wakeNoticeEl.appendChild(el("div", "ctext", "Turning this on lets RaSh listen for “Hey RaSh, turn on/off.”"));
-    wakeNoticeEl.appendChild(el("div", "fpath", "Chrome sends what it hears to Google to convert it to text, so this isn't fully local. Continue?"));
+    wakeNoticeEl.appendChild(el("div", "fpath", "Your microphone audio may be sent to Google by Chrome for speech recognition while listening. Continue?"));
     const row = el("div", "crow");
     row.style.marginTop = "12px";
     const yes = el("button", "btn", "Continue");
     const no = el("button", "btn ghost", "Cancel");
-    yes.addEventListener("click", () => {
+    yes.addEventListener("click", async () => {
+      if (!(await privacySettings()).voiceEnabled) { setStatus("Enable voice in Options first."); closeWakeNotice(); return; }
       closeWakeNotice();
       try { chrome.storage.local.set({ [WAKE_NOTICE_KEY]: true, [WAKE_ENABLED_KEY]: true }); } catch (e) {}
       setWakeToggleUI(true);
@@ -1029,17 +1039,7 @@ ${THEME_CSS}
         try { chrome.storage.local.set({ [WAKE_ENABLED_KEY]: false }); } catch (e) {}
         return;
       }
-      try {
-        chrome.storage.local.get(WAKE_NOTICE_KEY, (r) => {
-          const seen = !chrome.runtime.lastError && r && r[WAKE_NOTICE_KEY] === true;
-          if (!seen) { showWakeNotice(); return; }
-          setWakeToggleUI(true);
-          beginWakeListening();
-          try { chrome.storage.local.set({ [WAKE_ENABLED_KEY]: true }); } catch (e) {}
-        });
-      } catch (e) {
-        showWakeNotice();
-      }
+      showWakeNotice();
     });
 
     // Restore state on load, and follow it if it's changed from another tab
@@ -2357,7 +2357,7 @@ ${THEME_CSS}
       if (mail.preview) box.appendChild(el("div", "body", mail.preview));
       card.appendChild(box);
     });
-    const note = el("div", "fpath", "Shown live from Gmail. Not saved anywhere.");
+    const note = el("div", "fpath", "Shown from Gmail. If Gmail saving is enabled, subjects, senders, message IDs and bodies are stored in your local memory database.");
     note.style.marginTop = "10px";
     card.appendChild(note);
     return card;
@@ -2434,7 +2434,7 @@ ${THEME_CSS}
       addToHistory([{
         role: "note",
         kind: "muted",
-        text: 'Showed your ' + data.emails.length + (data.emails.length === 1 ? ' most recent email' : ' most recent emails') + ' (not saved).',
+        text: 'Showed your ' + data.emails.length + (data.emails.length === 1 ? ' most recent email' : ' most recent emails') + ' (storage follows your Gmail saving setting).',
       }]);
     });
   }
@@ -2454,6 +2454,40 @@ ${THEME_CSS}
     settingsEl.setAttribute("role", "dialog");
     settingsEl.setAttribute("aria-label", "RaSh options");
     settingsEl.appendChild(el("div", "ctext", "Options"));
+    try {
+      const noticeContainer = settingsEl;
+      chrome.storage.local.get('rashPrivacyResetNotice', r => {
+        if (settingsEl === noticeContainer && r && r.rashPrivacyResetNotice) noticeContainer.appendChild(el('div', 'fpath', r.rashPrivacyResetNotice));
+      });
+    } catch (_) {}
+    settingsEl.appendChild(el("div", "fpath", "Nothing leaves your laptop unless you turn on Gmail, email digest or voice."));
+    const privacyContainer = settingsEl;
+    privacySettings().then(settings => {
+      if (settingsEl !== privacyContainer) return;
+      const switches = [
+        ["gmailEnabled", "Gmail reading", "RaSh sends authorization tokens and inbox requests to Google Gmail to read your messages."],
+        ["gmailSaveEnabled", "Save Gmail to memory", "RaSh stores subjects, senders, message IDs and bodies in the unencrypted local memory database, where local searches can use them."],
+        ["digestEnabled", "Email digest", "RaSh sends your memory-derived weekly summary and recipient address through Gmail SMTP to the configured recipient."],
+        ["voiceEnabled", "Voice", "Your microphone audio may be sent to Google by Chrome for speech recognition while listening."]
+      ];
+      for (const [key, label, warning] of switches) {
+        const button = el("button", "btn ghost", label + ": " + (settings[key] ? "On" : "Off"));
+        button.setAttribute("role", "switch");
+        button.setAttribute("aria-checked", String(!!settings[key]));
+        button.disabled = settings.privacyVersion !== 1 || (key === "gmailSaveEnabled" && !settings.gmailEnabled);
+        button.addEventListener("click", () => {
+          const enabled = !settings[key];
+          if (enabled && !window.confirm(warning)) return;
+          button.disabled = true;
+          if (key === "voiceEnabled" && !enabled) stopAllVoice();
+          safeSend({ type: "RASH_PRIVACY_SET", settings: { [key]: enabled, confirmed: enabled } }, res => {
+            if (!res || !res.ok) setStatus("Could not change privacy settings.");
+            closeSettings(); openSettings();
+          });
+        });
+        privacyContainer.appendChild(button);
+      }
+    });
 
     // "Animated character": when off, RaSh's mark still shows its state but nothing moves (like reduced motion)
     const animRow = el("div", "setrow");
@@ -2513,7 +2547,7 @@ ${THEME_CSS}
       } else if (status.configured !== true) {
         line.textContent = "Gmail isn't set up on the server yet.";
       } else if (status.connected !== true) {
-        line.textContent = "Gmail is not connected. Just ask about your email to connect it.";
+        line.textContent = "Gmail is not connected. Enable Gmail reading above, then ask about your email to connect it.";
       } else {
         line.textContent = "Gmail is connected.";
         const disconnect = el("button", "btn", "Disconnect Gmail");
@@ -2788,7 +2822,6 @@ ${THEME_CSS}
     // call, no page read, no attachment/Gmail/routing checks at all.
     const instantKind = classifyInstantIntent(q);
     if (instantKind) {
-      console.log("[RaSh] route: instant |", JSON.stringify(q));
       addToHistory([
         { role: "user", text: q },
         { role: "answer", kind: "answer", title: "", answer: instantClockAnswer(instantKind), source_url: "", last_updated: "", source_label: "Instant answer" },
@@ -2800,7 +2833,6 @@ ${THEME_CSS}
     // "I couldn't find that in your memory". Anything longer or with a real question goes on as usual.
     const talk = smallTalkKind(q);
     if (talk) {
-      console.log("[RaSh] route: small talk |", JSON.stringify(q));
       addToHistory([
         { role: "user", text: q },
         { role: "answer", kind: "answer", title: "", answer: smallTalkReply(talk), source_url: "", last_updated: "", source_label: SMALL_TALK_LABEL },
@@ -2828,7 +2860,6 @@ ${THEME_CSS}
     // Asking about the inbox goes to Gmail, live, before any page or memory search
     if (isGmailQuestion(q)) {
       thinkingActivity("email", "Checking your Gmail…");
-      console.log("[RaSh] route: gmail |", JSON.stringify(q));
       addToHistory([{ role: "user", text: q }], () => runGmailQuery(q));
       return;
     }
@@ -2837,7 +2868,6 @@ ${THEME_CSS}
     // ("what did I read yesterday", "what PDF did I save"), which should still reach memory.
     if (attachment && isAboutAttachment(q)) {
       thinkingActivity("page", "Reading your attached file…");
-      console.log("[RaSh] route: attached-file |", JSON.stringify(q));
       addToHistory([{ role: "user", text: q }], () => answerFromFile(q, attachment));
       return;
     }
@@ -2848,7 +2878,6 @@ ${THEME_CSS}
     // the panel and answer from something the user isn't even asking about.
     const mode = attachment ? "memory" : classifyQuestion(q);
     thinkingActivity(...searchActivity(q, mode));
-    console.log("[RaSh] route:", mode, "|", JSON.stringify(q));
     addToHistory([{ role: "user", text: q }], () => runQuery(q, mode));
   }
 
@@ -2981,7 +3010,7 @@ ${THEME_CSS}
     destEl.setAttribute("aria-label", "Save destination");
     if (consentEl || sensitiveEl) destEl.style.bottom = "170px"; // do not cover another panel
     destEl.appendChild(el("div", "ctext", "Save pages and files to Vault or Normal?"));
-    destEl.appendChild(el("div", "fpath", "Normal is the default. Vault keeps them private behind your PIN."));
+    destEl.appendChild(el("div", "fpath", "Normal is the default. Vault hides records behind a PIN in RaSh; the database and files are not encrypted on disk."));
 
     const remember = el("input");
     remember.type = "checkbox";
@@ -3444,7 +3473,7 @@ ${THEME_CSS}
 
     const host = document.createElement("div");
     host.style.cssText = "all:initial;display:block;margin-bottom:10px;";
-    const bannerShadow = host.attachShadow({ mode: "open" });
+    const bannerShadow = host.attachShadow({ mode: "closed" });
     bannerShadow.innerHTML = `
       <style>
         :host { all: initial; }

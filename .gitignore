@@ -1,4 +1,5 @@
 vault.key
+.rash-mcp-token
 vault.pin
 rash.db
 rash.db-shm
