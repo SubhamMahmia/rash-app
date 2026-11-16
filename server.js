@@ -129,18 +129,64 @@ function vaultUnlocked(req) {
 const db = new Database(process.env.RASH_DB_PATH || 'rash.db', { allowExtension: true });
 db.pragma('journal_mode = WAL');
 
+function sourceUrlFromContent(content) {
+  const match = String(content || '').match(/^Source:\s*(https?:\/\/\S+)/i);
+  return match ? match[1] : '';
+}
+
+function recordContentHash(sourceUrl, content) {
+  return crypto.createHash('sha256').update(String(sourceUrl || '') + '\u0000' + String(content || '')).digest('hex');
+}
+
 // Schema setup
 db.exec(`
   CREATE TABLE IF NOT EXISTS records (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    form_name TEXT NOT NULL UNIQUE,
+    form_name TEXT NOT NULL,
     category TEXT DEFAULT 'Uncategorized',
     tags TEXT DEFAULT '',
     content TEXT NOT NULL,
     is_sensitive INTEGER DEFAULT 0,
-    last_updated DATETIME DEFAULT CURRENT_TIMESTAMP
+    last_updated DATETIME DEFAULT CURRENT_TIMESTAMP,
+    source_url TEXT DEFAULT '',
+    content_hash TEXT DEFAULT '',
+    record_key TEXT DEFAULT ''
   )
 `);
+
+function migrateRecordIdentity() {
+  const columns = db.prepare('PRAGMA table_info(records)').all().map((c) => c.name);
+  const tableSql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'records'").get().sql;
+  const needsRebuild = !columns.includes('source_url') || !columns.includes('content_hash') || !columns.includes('record_key') || /form_name\s+TEXT\s+NOT\s+NULL\s+UNIQUE/i.test(tableSql);
+  if (needsRebuild) {
+    db.transaction(() => {
+      db.exec(`CREATE TABLE records_identity_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, form_name TEXT NOT NULL,
+        category TEXT DEFAULT 'Uncategorized', tags TEXT DEFAULT '', content TEXT NOT NULL,
+        is_sensitive INTEGER DEFAULT 0, last_updated DATETIME DEFAULT CURRENT_TIMESTAMP,
+        source_url TEXT DEFAULT '', content_hash TEXT DEFAULT '', record_key TEXT DEFAULT ''
+      )`);
+      const old = db.prepare('SELECT id, form_name, category, tags, content, is_sensitive, last_updated FROM records ORDER BY id').all();
+      const insert = db.prepare(`INSERT INTO records_identity_new
+        (id, form_name, category, tags, content, is_sensitive, last_updated, source_url, content_hash, record_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      const used = new Set();
+      for (const row of old) {
+        const sourceUrl = sourceUrlFromContent(row.content);
+        const hash = recordContentHash(sourceUrl, row.content);
+        let key = sourceUrl + '\u0000' + hash;
+        if (used.has(key)) key += '\u0000legacy-' + row.id;
+        used.add(key);
+        insert.run(row.id, row.form_name, row.category, row.tags, row.content, row.is_sensitive, row.last_updated, sourceUrl, hash, key);
+      }
+      db.exec('DROP TABLE records');
+      db.exec('ALTER TABLE records_identity_new RENAME TO records');
+    })();
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_records_record_key ON records(record_key)');
+}
+
+migrateRecordIdentity();
 
 // ---------------------------------------------------------------------------
 // RAG: local vector search over saved records, using sqlite-vec (an in-process SQLite
@@ -1439,15 +1485,21 @@ Classification:`;
 
 // Database upsert helper
 function saveRecordToDb({ form_name, category, tags, content, is_sensitive }) {
+  const source_url = sourceUrlFromContent(content);
+  const content_hash = recordContentHash(source_url, content);
+  const record_key = source_url + '\u0000' + content_hash;
   const upsertStmt = db.prepare(`
-    INSERT INTO records (form_name, category, tags, content, is_sensitive, last_updated)
-    VALUES (@form_name, @category, @tags, @content, @is_sensitive, CURRENT_TIMESTAMP)
-    ON CONFLICT(form_name) DO UPDATE SET
+    INSERT INTO records (form_name, category, tags, content, is_sensitive, last_updated, source_url, content_hash, record_key)
+    VALUES (@form_name, @category, @tags, @content, @is_sensitive, CURRENT_TIMESTAMP, @source_url, @content_hash, @record_key)
+    ON CONFLICT(record_key) DO UPDATE SET
+      form_name = excluded.form_name,
       category = excluded.category,
       tags = excluded.tags,
       content = excluded.content,
       is_sensitive = excluded.is_sensitive,
-      last_updated = CURRENT_TIMESTAMP
+      last_updated = CURRENT_TIMESTAMP,
+      source_url = excluded.source_url,
+      content_hash = excluded.content_hash
     RETURNING id, last_updated
   `);
 
@@ -1458,6 +1510,9 @@ function saveRecordToDb({ form_name, category, tags, content, is_sensitive }) {
     tags: tags || '',
     content,
     is_sensitive: sensitive,
+    source_url,
+    content_hash,
+    record_key,
   });
   if (!row || !row.id) return null;
 
@@ -1472,6 +1527,7 @@ function saveRecordToDb({ form_name, category, tags, content, is_sensitive }) {
   // saving never waits on the embedding model. The save event is logged now, so "what did I read
   // before X" stays right even when a page is saved again later.
   searchIndex.recordEvent(row.id, row.last_updated);
+  searchIndex.indexKeywords(row.id);
   searchIndex.enqueue(row.id);
   queueEmbedding(row.id, content);
   return row.id;

@@ -306,6 +306,25 @@ function enqueue(recordId) {
   scheduleWorker(0);
 }
 
+// Write chunks and FTS immediately. The background worker later replaces these null embeddings
+// with vectors, so keyword search remains available while Ollama is unavailable.
+function indexKeywords(recordId) {
+  if (!db || !Number.isInteger(Number(recordId))) return;
+  const rec = db.prepare('SELECT id, form_name, content, is_sensitive FROM records WHERE id = ?').get(Number(recordId));
+  if (!rec || rec.is_sensitive === 1) { purgeRecord(recordId); return; }
+  const hash = contentHash(rec);
+  const texts = chunkRecord(rec);
+  const insertChunk = db.prepare('INSERT INTO chunks (record_id, chunk_index, text, content_hash, embedding) VALUES (?, ?, ?, ?, NULL)');
+  const insertFts = db.prepare('INSERT INTO chunks_fts (rowid, text) VALUES (?, ?)');
+  db.transaction(() => {
+    deleteChunks(recordId);
+    texts.forEach((text, i) => {
+      const row = insertChunk.run(rec.id, i, text, hash);
+      insertFts.run(row.lastInsertRowid, text);
+    });
+  })();
+}
+
 let workerTimer = null;
 function scheduleWorker(delayMs) {
   if (workerRunning || workerTimer) return;
@@ -544,6 +563,7 @@ module.exports = {
   CONFIG,
   init,
   enqueue,
+  indexKeywords,
   purgeRecord,
   recordEvent,
   beginQuery,

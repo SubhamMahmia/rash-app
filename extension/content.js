@@ -39,6 +39,9 @@
 
   let enabled = false;
   let lastCaptured = "";
+  let captureInFlight = "";
+  let pageEnteredAt = Date.now();
+  const DWELL_MS = 25000;
   let panelOpen = false;
 
   // Every local change to `enabled` is timestamped. The cross-tab sync listener further down only
@@ -3059,17 +3062,24 @@ ${THEME_CSS}
     }
   }
 
-  function sendCapture(payload, confirmed, vault) {
+  function sendCapture(payload, confirmed, vault, captureKey, attempt = 0) {
     safeSend(
       { type: "RASH_CAPTURE", title: payload.title, content: payload.content, confirmed: confirmed === true, is_sensitive: vault === true },
       (res) => {
         noteServerResult(res);
         if (res && res.ok) {
+          if (captureKey) { lastCaptured = captureKey; captureInFlight = ""; }
           showToast("RaSh saved: " + (document.title || location.hostname).trim().slice(0, 60));
           if (nodHref !== location.href && dockReact("nod")) nodHref = location.href; // one small nod, at most once per page
         } else if (res && res.reason === "private") setStatus("Not saved: private site");
         else if (res && res.reason === "off") setStatus("RaSh is OFF");
-        else setStatus("Server not reachable");
+        else if (attempt < 2) {
+          setStatus("RaSh will retry this capture.");
+          setTimeout(() => sendCapture(payload, confirmed, vault, captureKey, attempt + 1), 1500 * (attempt + 1));
+        } else {
+          captureInFlight = "";
+          setStatus("Capture could not be saved; RaSh will try again on this page.");
+        }
       }
     );
   }
@@ -3113,14 +3123,14 @@ ${THEME_CSS}
       ].filter(Boolean).join("\n");
 
       const key = location.href + "|" + query;
-      if (key === lastCaptured) return true;
-      lastCaptured = key;
+      if (key === lastCaptured || key === captureInFlight) return true;
+      captureInFlight = key;
 
       sendCapture({
         title: "Google Search: " + query.trim() + " (google.com)",
         content: scrubSensitive(content),
         category: "Search",
-      }, false, false);
+      }, false, false, key);
       return true;
     } catch (e) {
       return false;
@@ -3134,6 +3144,10 @@ ${THEME_CSS}
 
   function capture() {
     if (!enabled) return;
+    if (Date.now() - pageEnteredAt < DWELL_MS) {
+      setTimeout(capture, DWELL_MS - (Date.now() - pageEnteredAt));
+      return;
+    }
     // Email sites are never saved and never asked about
     if (PRIVATE_HOSTS.some((p) => location.hostname === p || location.hostname.endsWith("." + p))) {
       setStatus("Not saved: private site");
@@ -3150,22 +3164,22 @@ ${THEME_CSS}
     const raw = extractText();
     if (raw.length < MIN_CHARS) { setStatus("Not enough text here"); return; }
     const key = location.href + "|" + raw.length;
-    if (key === lastCaptured) return;
-    lastCaptured = key;
+    if (key === lastCaptured || key === captureInFlight) return;
+    captureInFlight = key;
 
     // Card numbers and one-time codes are stripped from the text before it ever leaves the page
     const payload = {
       title: scrubSensitive((document.title || location.hostname) + " (" + location.hostname + ")"),
       content: "Source: " + location.href + "\n\n" + scrubSensitive(raw)
     };
-    // On a sign-in, payment or banking address, the destination picked in Options applies (Normal by default).
-    if (isSensitiveUrl()) {
-      chooseDestination((vault) => sendCapture(payload, false, vault));
+    // Login, payment, banking and pages containing password/card fields are never auto-captured.
+    if (isSensitiveUrl() || isSensitivePage()) {
+      setStatus("Not saved: sign-in or sensitive page");
       return;
     }
     // Everywhere else: saved as Normal, silently. No prompt, no modal, no interaction.
     // (Card numbers and one-time codes are still stripped from the text by scrubSensitive above.)
-    sendCapture(payload, false, false);
+    sendCapture(payload, false, false, key);
   }
 
   // ---------- Form consent ----------
@@ -3684,6 +3698,8 @@ ${THEME_CSS}
   setInterval(() => {
     if (location.href === lastHref) return;
     lastHref = location.href;
+    pageEnteredAt = Date.now();
+    captureInFlight = "";
     if (enabled) setTimeout(capture, 2500); // capture() checks the switch again before saving
   }, 1000);
 
