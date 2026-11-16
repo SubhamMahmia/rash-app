@@ -1,4 +1,4 @@
-You're working in my RaSh repo. RaSh is a privacy-first personal memory tool that runs 100% on the user's own laptop. Stack: Node.js + Express, better-sqlite3 (rash.db, WAL mode), Ollama at http://localhost:11434 (llama3.1:8b answers questions, llama3.2:3b summarizes PDFs), Chrome extension in extension/.
+You're working in my RaSh repo. RaSh is a privacy-first personal memory tool that runs locally by default. Nothing leaves the laptop unless the user turns on Gmail, email digest or voice. Stack: Node.js + Express, better-sqlite3 (rash.db, WAL mode), local Ollama, and Chrome extensions in the root and extension/ trees.
 
 TASK: Smart Recall v2. Make POST /api/ask answer like a professional product:
 1. Correct: finds the right memory, including exact names, file names and time-order questions ("what did I read before X").
@@ -7,13 +7,12 @@ TASK: Smart Recall v2. Make POST /api/ask answer like a professional product:
 4. Fast on a CPU-only laptop. Speed matters as much as accuracy.
 5. Measured: a repeatable test shows the score before and after.
 
-FIRST: save this whole prompt, unchanged, as docs/SMART_RECALL_V2.md and re-read it at the start of every phase. If CLAUDE.md exists, follow it too.
+FIRST: save this whole prompt as docs/SMART_RECALL_V2.md and re-read it at the start of every phase. AGENTS.md is the canonical repository instruction file.
 
 RULES (never break these)
 - Read the relevant code before changing it. If this spec conflicts with the code, tell me instead of guessing.
 - These API contracts must keep working exactly as now: GET/POST /api/records, DELETE /api/records/:id, POST /api/vault/unlock, POST /api/ask, GET /api/export, POST /api/import, POST /api/auto-sort. You may add response fields and new routes; never rename or remove existing fields.
-- Do not modify: index.html, style.css, app.js (my co-founder's website), mcp-server.js, the vault PIN logic, the old root-level extension files (manifest.json, background.js, popup.html in the repo root), or anything in extension/ (showing sources in the panel is a separate task).
-- 100% local: the only network calls allowed are to Ollama on localhost. No cloud APIs, no telemetry.
+- Preserve existing product behavior and API contracts. External features are opt-in only: Gmail reading, email digest and voice each require their own switch and warning. With those switches off, requests are limited to loopback services.
 - Vault records (is_sensitive = 1) never get chunks, vectors or events. Keep whatever vault behaviour /api/ask has today.
 - Deleting a record, or moving it into the vault, immediately removes all of its index data.
 - Schema changes are additive only (IF NOT EXISTS, guarded ADD COLUMN). Never drop or rewrite existing columns or data.

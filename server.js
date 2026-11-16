@@ -2631,26 +2631,6 @@ app.get('/api/ask/stream', async (req, res) => {
   res.end();
 });
 
-// mcp-server.js exposes the same records to MCP clients (Cursor, etc.). It is a separate
-// process, not an in-process require, so it can be restarted or fail without taking the main
-// server down with it - it only reads rash.db and never handles a browser or extension request.
-let mcpProcess = null;
-function startMcpServer() {
-  mcpProcess = spawn(process.execPath, [path.join(__dirname, 'mcp-server.js')], {
-    stdio: 'inherit',
-    env: process.env,
-  });
-  mcpProcess.on('exit', (code, signal) => {
-    mcpProcess = null;
-    if (signal) return; // we asked it to stop (shutdown below)
-    console.warn(`[MCP] mcp-server.js exited (code ${code}); restarting in 3s.`);
-    setTimeout(startMcpServer, 3000);
-  });
-  mcpProcess.on('error', (err) => {
-    console.warn('[MCP] Could not start mcp-server.js:', err.message);
-  });
-}
-
 // ---------------------------------------------------------------------------
 // WEEKLY DIGEST: every Sunday at 9:00 AM, and any time via "Generate Now" on the dashboard,
 // summarise the last 7 days of saved records and store the result as its own record. Sending it
@@ -2995,15 +2975,6 @@ const server = app.listen(PORT, '127.0.0.1', () => {
 
 // Without this, a failed listen (e.g. the port is already taken) throws an unhandled 'error' event
 // and Node exits with little or no message. This makes the cause visible instead.
-
-// Stop the MCP child process when this server stops, so it never keeps port 3001 held after
-// "node server.js" has exited.
-function shutdownMcp() {
-  if (mcpProcess) { mcpProcess.kill(); mcpProcess = null; }
-}
-process.on('exit', shutdownMcp);
-process.on('SIGINT', () => { shutdownMcp(); process.exit(0); });
-process.on('SIGTERM', () => { shutdownMcp(); process.exit(0); });
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
