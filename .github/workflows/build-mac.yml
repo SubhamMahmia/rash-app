@@ -1,0 +1,37 @@
+name: Build RaSh macOS
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-mac:
+    runs-on: macos-14
+    permissions:
+      contents: read
+    steps:
+      - name: Check out RaSh
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build unsigned Mac installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:mac
+
+      - name: Upload RaSh DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: RaSh-macOS
+          path: dist/*.dmg
+          if-no-files-found: error
