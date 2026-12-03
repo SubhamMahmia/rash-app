@@ -16,6 +16,14 @@ const app = express();
 // RASH_PORT / RASH_DB_PATH / RASH_TEST_MODE exist for scripts/eval-ask.js, which runs a second
 // server against a throwaway database. Unset, everything behaves exactly as before.
 const PORT = Number(process.env.RASH_PORT) || 3000;
+const DESKTOP = process.env.RASH_DESKTOP === '1';
+const DATA_DIR = path.resolve(process.env.RASH_USER_DATA_DIR || __dirname);
+fs.mkdirSync(DATA_DIR, { recursive: true });
+function physicalPackagePath(filename) {
+  return process.versions.electron && path.basename(__dirname) === 'app.asar'
+    ? path.join(__dirname + '.unpacked', path.relative(__dirname, filename))
+    : filename;
+}
 // Test mode: no inbox watcher, no disk scan, no MCP child, no cron/digest email. The embedding
 // worker still runs, so questions are answered the same way the real server answers them.
 const TEST_MODE = process.env.RASH_TEST_MODE === '1';
@@ -61,14 +69,14 @@ const SUMMARY_MODEL = process.env.RASH_SUMMARY_MODEL || 'llama3.2:3b';
 //  - reading printed text goes to Tesseract, because the vision model misreads digits confidently
 //    (measured: it reported an invoice total of 138.50 that actually read 1284.50)
 const VISION_MODEL = process.env.RASH_VISION_MODEL || 'moondream';
-const OCR_TESSDATA_DIR = path.join(__dirname, 'tessdata'); // eng.traineddata lives here, so no CDN fetch
+const OCR_TESSDATA_DIR = process.env.RASH_OCR_DATA_DIR || path.join(__dirname, 'tessdata'); // eng.traineddata lives here, so no CDN fetch
 // Tesseract's own confidence, 0-100. Measured: clean text 95, small grey noisy text 77, a photo with
 // no text at all 34. Below this RaSh says it couldn't read the image instead of answering from noise.
 const OCR_MIN_CONFIDENCE = Number(process.env.RASH_OCR_MIN_CONFIDENCE || 60);
 
 // Vault PIN comes from vault.pin (git-ignored). Missing or empty file = unlock is refused.
 const VAULT_PIN = (() => {
-  try { return fs.readFileSync(path.join(__dirname, 'vault.pin'), 'utf8').trim() || null; }
+  try { return fs.readFileSync(path.join(DATA_DIR, 'vault.pin'), 'utf8').trim() || null; }
   catch (_) { return null; }
 })();
 if (!VAULT_PIN) console.warn('[Vault] vault.pin is missing or empty: the Vault cannot be unlocked.');
@@ -102,7 +110,7 @@ function vaultUnlocked(req) {
 }
 
 // Initialize SQLite database
-const db = new Database(process.env.RASH_DB_PATH || 'rash.db', { allowExtension: true });
+const db = new Database(process.env.RASH_DB_PATH || path.join(DATA_DIR, 'rash.db'), { allowExtension: true });
 db.pragma('journal_mode = WAL');
 
 // Schema setup
@@ -133,7 +141,8 @@ const EMBED_METRIC = 'cosine';
 
 let vectorSearchAvailable = false;
 try {
-  sqliteVec.load(db);
+  if (DESKTOP) db.loadExtension(physicalPackagePath(sqliteVec.getLoadablePath()));
+  else sqliteVec.load(db);
 
   // An older build of this file created vec_records with the default L2 metric. If that's what is
   // on disk, drop it: the embeddings are regenerated automatically by the sweep below, so the only
@@ -417,7 +426,7 @@ function unpackedExtensionId(dir) {
   return [...hex].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 }
 const RASH_EXTENSIONS = new Map(); // extension ID -> name
-for (const [dir, name] of [[path.join(__dirname, 'extension'), 'RaSh Ambient Capture'], [__dirname, 'RaSh Web Capture']]) {
+for (const [dir, name] of [[physicalPackagePath(path.join(__dirname, 'extension')), 'RaSh Ambient Capture'], [__dirname, 'RaSh Web Capture']]) {
   try { if (fs.existsSync(path.join(dir, 'manifest.json'))) RASH_EXTENSIONS.set(unpackedExtensionId(dir), name); } catch (_) {}
 }
 for (const raw of String(process.env.RASH_EXTENSION_IDS || '').split(',')) {
@@ -511,7 +520,7 @@ app.post('/api/vault/unlock', (req, res) => {
 // CHAT ATTACHMENTS: a file dropped into the Ask panel. Saved only when the user says so ("remember
 // this"); the original file is kept so it can be reopened later through the existing file-open code.
 // ---------------------------------------------------------------------------
-const attachmentsDir = path.join(__dirname, 'rash-attachments');
+const attachmentsDir = path.join(DATA_DIR, 'rash-attachments');
 if (!fs.existsSync(attachmentsDir)) fs.mkdirSync(attachmentsDir, { recursive: true });
 
 const ATTACH_MAX_BYTES = 20 * 1024 * 1024;
@@ -1012,8 +1021,8 @@ Answer:`,
 // 1-3 inbox messages, never stored. gmail-credentials.json and gmail-token.json are git-ignored and
 // are never printed or logged by this code.
 // ---------------------------------------------------------------------------
-const GMAIL_CREDENTIALS_PATH = path.join(__dirname, 'gmail-credentials.json');
-const GMAIL_TOKEN_PATH = path.join(__dirname, 'gmail-token.json');
+const GMAIL_CREDENTIALS_PATH = path.join(DATA_DIR, 'gmail-credentials.json');
+const GMAIL_TOKEN_PATH = path.join(DATA_DIR, 'gmail-token.json');
 const GMAIL_REDIRECT_URI = `http://localhost:${PORT}/api/gmail/callback`;
 const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 const gmailPendingStates = new Map(); // state -> { verifier, expires } (memory only)
@@ -1446,7 +1455,7 @@ function saveRecordToDb({ form_name, category, tags, content, is_sensitive }) {
 }
 
 // Offline Inbox Directory Watcher (Text + Markdown + PDF)
-const inboxDir = path.join(__dirname, 'rash-inbox');
+const inboxDir = path.join(DATA_DIR, 'rash-inbox');
 if (!fs.existsSync(inboxDir)) {
   fs.mkdirSync(inboxDir, { recursive: true });
 }
@@ -2416,7 +2425,7 @@ app.get('/api/system', (req, res) => {
   });
 });
 
-const AUTOFILL_PROFILE_FILE = path.join(__dirname, 'autofill-profile.json');
+const AUTOFILL_PROFILE_FILE = path.join(DATA_DIR, 'autofill-profile.json');
 const AUTOFILL_PROFILE_DEFAULTS = {
   firstName: '', lastName: '', email: '', phone: '',
   street: '', city: '', state: '', zip: '', pincode: '',
@@ -2463,11 +2472,11 @@ app.post('/api/autofill-profile/learn', (req, res) => {
   res.json({ updated: true, field });
 });
 
-const DIGEST_SETTINGS_FILE = path.join(__dirname, 'digest-settings.json');
+const DIGEST_SETTINGS_FILE = path.join(DATA_DIR, 'digest-settings.json');
 // A Google App Password (16 characters, needs 2FA on the account), kept separate from the OAuth
 // client in gmail-credentials.json - that file has no password in it and can't authenticate SMTP.
 // See attemptSendDigestEmail() for why this file, specifically, is what's needed here.
-const GMAIL_SMTP_CREDENTIALS_FILE = path.join(__dirname, 'gmail-smtp-credentials.json');
+const GMAIL_SMTP_CREDENTIALS_FILE = path.join(DATA_DIR, 'gmail-smtp-credentials.json');
 
 function loadDigestSettings() {
   try {
@@ -2685,7 +2694,8 @@ app.post('/api/digest/settings', (req, res) => {
   res.json({ success: true, recipient });
 });
 
-const server = app.listen(PORT, () => {
+const server = app.listen(PORT, '127.0.0.1', () => {
+  if (DESKTOP && process.send) process.send({ type: 'rash-ready', port: PORT });
   console.log(`RaSh server running at http://localhost:${PORT}`);
 
   // Catch up on any record that has no embedding yet (old records, or ones saved while Ollama
@@ -2706,6 +2716,7 @@ const server = app.listen(PORT, () => {
   });
   setInterval(scanFiles, 5 * 60 * 1000);
 
+  if (DESKTOP) return; // No auxiliary MCP port or scheduled email on a fresh desktop install.
   startMcpServer();
 
   // Every Sunday at 9:00 AM. Logged here so the schedule is verifiable without waiting a week.
