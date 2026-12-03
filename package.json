@@ -1,11 +1,17 @@
 {
   "name": "rash-app",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "",
-  "main": "index.js",
+  "main": "desktop/main.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "eval": "node scripts/eval-ask.js"
+    "test": "node --check server.js && node --check desktop/main.js && node scripts/desktop-release.cjs smoke",
+    "eval": "node scripts/eval-ask.js",
+    "desktop": "electron desktop/main.js",
+    "provision:ocr": "node scripts/desktop-release.cjs provision",
+    "predist:win": "npm run provision:ocr",
+    "predist:mac": "npm run provision:ocr",
+    "dist:win": "electron-builder --win nsis",
+    "dist:mac": "electron-builder --mac dmg"
   },
   "keywords": [],
   "author": "",
@@ -17,8 +23,66 @@
     "express": "^5.2.1",
     "node-cron": "^4.6.0",
     "nodemailer": "^10.0.10",
+    "officeparser": "^8.4.1",
     "pdf-parse": "^1.1.1",
     "sqlite-vec": "^0.1.9",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "electron": "^39.2.3",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.rash.local",
+    "productName": "RaSh",
+    "artifactName": "RaSh-${version}-${os}-${arch}.${ext}",
+    "asar": true,
+    "asarUnpack": [
+      "extension/**/*",
+      "node_modules/sqlite-vec-*/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "tessdata/eng.traineddata",
+        "to": "tessdata/eng.traineddata"
+      }
+    ],
+    "files": [
+      "desktop/main.js",
+      "server.js",
+      "extension/manifest.json",
+      "extension/background.js",
+      "extension/content.js",
+      "index.html",
+      "app.js",
+      "style.css",
+      "search-index.js",
+      "smart-recall.js",
+      "package.json",
+      "node_modules/**/*",
+      "!rash.db*",
+      "!gmail-*.json",
+      "!autofill-profile.json",
+      "!vault.pin",
+      "!rash-attachments/**/*",
+      "!rash-inbox/**/*",
+      "!tessdata/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.productivity"
+    },
+    "dmg": {
+      "title": "RaSh ${version}"
+    }
   }
 }
