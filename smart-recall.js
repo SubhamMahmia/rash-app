@@ -75,7 +75,10 @@ function whenPhrase(text) {
 }
 
 function parseUtc(value) {
-  const d = new Date(String(value || '').replace(' ', 'T') + 'Z');
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T');
+  const d = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(normalized) ? normalized : normalized + 'Z');
   return isNaN(d.getTime()) ? null : d;
 }
 function sqlUtc(d) {

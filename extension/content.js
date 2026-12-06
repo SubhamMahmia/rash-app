@@ -519,6 +519,8 @@ ${THEME_CSS}
       }
       .sunny-pet.speaking .speech { display: block; }
       .sunny-pet.is-greeting .rmw { animation: sunny-greet .75s ease-in-out 2; }
+      .sunny-pet.is-leaving { pointer-events: none; animation: sunny-sad-exit 2.2s ease-in forwards; }
+      .sunny-pet.is-leaving .speech { display: block; opacity: 1; color: #c8d2e5; }
       .sunny-pet .rmw.is-walk { animation: sunny-patrol 1.4s ease-in-out 1; }
       .sunny-pet .rmw.is-look { animation: sunny-look 2.2s ease-in-out 1; }
       .sunny-pet.is-panel-open .rmw.is-idle .sunny-sprite,
@@ -530,6 +532,7 @@ ${THEME_CSS}
       .sunny-pet.is-panel-open .rmw.is-smile .sunny-sprite { background-position: 60% 50%; }
       @keyframes sunny-patrol { 0%,100% { transform: translateX(0) translateY(0); } 25% { transform: translateX(-7px) translateY(-3px); } 65% { transform: translateX(7px) translateY(-2px); } }
       @keyframes sunny-look { 0%,100% { transform: rotate(0); } 40% { transform: rotate(-3deg); } 70% { transform: rotate(2deg); } }
+      @keyframes sunny-sad-exit { 0% { transform: translateX(0) translateY(0); opacity: 1; } 22% { transform: translateX(-18px) translateY(4px); } 55% { transform: translateX(8px) translateY(2px); } 100% { transform: translateX(150px) translateY(8px); opacity: 0; } }
       .sunny-pet.still .rmw, .sunny-pet.still .rmw * { animation: none !important; transition: none !important; }
       .sunny-pet.still, .sunny-pet.still:hover { transform:none;transition:none; }
       @media (max-width: 600px) {
@@ -778,6 +781,15 @@ ${THEME_CSS}
   function sunnyReact(state) {
     sunnyActivityUntil = Date.now() + (state === "files" || state === "reading" || state === "thinking" ? 8000 : 3000);
     setMascot(sunnyPetMascot, state);
+  }
+  function hideSunnyPet() {
+    stopSunnyReply();
+    sunnyPet.classList.remove("speaking");
+    sunnyPet.classList.add("is-leaving");
+    setMascot(sunnyPetMascot, "error");
+    const speech = sunnyPet.querySelector(".speech");
+    if (speech) speech.textContent = "I’ll be here when you need me…";
+    window.setTimeout(() => { sunnyPet.hidden = true; sunnyPet.classList.remove("is-leaving"); }, 2200);
   }
   setInterval(() => {
     if (!characterAnimated || document.hidden || Date.now() < sunnyActivityUntil || sunnyPet.classList.contains("speaking") || busy) return;
@@ -2963,7 +2975,16 @@ ${THEME_CSS}
     settingsEl = el("div", "consent");
     settingsEl.setAttribute("role", "dialog");
     settingsEl.setAttribute("aria-label", "RaSh options");
-    settingsEl.appendChild(el("div", "ctext", "Options"));
+    const settingsTitle = el("div", "crow");
+    settingsTitle.style.alignItems = "center";
+    settingsTitle.style.justifyContent = "space-between";
+    const back = el("button", "btn ghost", "‹  Back");
+    back.type = "button";
+    back.setAttribute("aria-label", "Back to RaSh chat");
+    back.addEventListener("click", () => { closeSettings(); openPanel(); });
+    settingsTitle.appendChild(back);
+    settingsTitle.appendChild(el("div", "ctext", "Options"));
+    settingsEl.appendChild(settingsTitle);
     try {
       const noticeContainer = settingsEl;
       chrome.storage.local.get('rashPrivacyResetNotice', r => {
@@ -3415,6 +3436,12 @@ ${THEME_CSS}
     const q = input.value.trim();
     if (!q || busy) return; // an attachment with no typed text at all: do nothing (Send is a no-op)
     input.value = "";
+    if (/^(?:please\s+)?(?:hide|remove|dismiss|put away|go away)(?:\s+the)?\s+(?:pet|sunny|companion|rash)\s*[!.?]*$/i.test(q) ||
+        /(?:hide|remove|dismiss)\s+(?:the\s+)?(?:pet|sunny|companion)/i.test(q)) {
+      addToHistory([{ role: "user", text: q }, { role: "answer", kind: "answer", title: "", answer: "Okay. I’m going to step away for now." }]);
+      hideSunnyPet();
+      return;
+    }
     const turn = ++queryTurn;
     const url = location.href;
     const previousSubject = pageTopic?.url === location.href ? pageTopic.subject : "";
