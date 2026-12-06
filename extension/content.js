@@ -3824,20 +3824,31 @@ ${THEME_CSS}
   // RaSh switch so users can keep RaSh enabled without silently tracking every new tab.
   const TRACKING_RULES_KEY = "rashTrackingRulesV1";
   let oneTimeTrackingPage = '';
+  const trackingRuleCache = new Map();
+  function trackingHostKey(host) {
+    return String(host || '').toLowerCase().replace(/^www\./, '');
+  }
   function trackingRule(host, done) {
+    const key = trackingHostKey(host);
+    if (trackingRuleCache.has(key)) { done(trackingRuleCache.get(key)); return; }
     try {
       chrome.storage.local.get(TRACKING_RULES_KEY, (r) => {
         const rules = r && r[TRACKING_RULES_KEY];
-        done(rules?.[host] === 'never' ? 'never' : rules?.[host] === 'always' || oneTimeTrackingPage === location.href ? 'always' : 'ask');
+        const rule = rules?.[key] || rules?.[host];
+        const result = rule === 'never' ? 'never' : rule === 'always' || oneTimeTrackingPage === location.href ? 'always' : 'ask';
+        trackingRuleCache.set(key, result);
+        done(result);
       });
     } catch (_) { done("ask"); }
   }
 
   function saveTrackingRule(host, rule) {
+    const key = trackingHostKey(host);
+    trackingRuleCache.set(key, rule);
     try {
       chrome.storage.local.get(TRACKING_RULES_KEY, (r) => {
         const rules = { ...(r && r[TRACKING_RULES_KEY] || {}) };
-        rules[host] = rule;
+        rules[key] = rule;
         const keys = Object.keys(rules);
         if (keys.length > 100) delete rules[keys[0]];
         chrome.storage.local.set({ [TRACKING_RULES_KEY]: rules });
