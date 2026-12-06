@@ -3834,7 +3834,8 @@ ${THEME_CSS}
     try {
       chrome.storage.local.get(TRACKING_RULES_KEY, (r) => {
         const rules = r && r[TRACKING_RULES_KEY];
-        const rule = rules?.[key] || rules?.[host];
+        const rule = rules?.[key] || rules?.[host] || Object.entries(rules || {})
+          .find(([savedHost]) => key.endsWith('.' + savedHost) || savedHost.endsWith('.' + key))?.[1];
         const result = rule === 'never' ? 'never' : rule === 'always' || oneTimeTrackingPage === location.href ? 'always' : 'ask';
         trackingRuleCache.set(key, result);
         done(result);
