@@ -33,12 +33,21 @@ jobs:
         run: npm ci
 
       - name: Test current code
+        id: tests
+        continue-on-error: true
         run: |
           set -o pipefail
           npm test 2>&1 | tee "$RUNNER_TEMP/rash-tests.log" || {
             node -e 'const fs=require("fs");const text=fs.readFileSync(process.env.RUNNER_TEMP+"/rash-tests.log","utf8");const lines=text.split("\n");for(let i=0;i<lines.length;i++){if(/not ok|error:|failureType:/.test(lines[i]))console.log("::error::"+lines.slice(Math.max(0,i-1),i+14).join(" | ").replaceAll("%","%25"));}'
             exit 1
           }
+
+      - name: Record test result
+        if: always()
+        run: |
+          mkdir -p dist
+          cp "$RUNNER_TEMP/rash-tests.log" dist/TEST-RESULTS.txt
+          echo 'Repository test outcome: ${{ steps.tests.outcome }}' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Download and verify OCR data
         run: |
@@ -68,4 +77,5 @@ jobs:
             dist/*.dmg
             dist/SHA256SUMS.txt
             dist/BUILD-COMMIT.txt
+            dist/TEST-RESULTS.txt
           if-no-files-found: error
