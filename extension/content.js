@@ -569,9 +569,16 @@ ${THEME_CSS}
       }
       .consent .ctext { margin-bottom: 12px; }
       .consent .crow { display: flex; flex-wrap: wrap; gap: 8px; }
-      .consent.options-popover { max-height: min(720px, calc(100vh - 32px)); overflow-y: auto; scrollbar-width: thin; }
-      .consent.options-popover > .crow:first-child { margin-bottom: 8px; }
-      .consent.options-popover > .crow:first-child .ctext { margin: 0; font-weight: 700; font-size: 16px; }
+      .consent.options-popover {
+        width: 380px; max-height: min(720px, calc(100vh - 28px)); overflow-y: scroll;
+        overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+        scrollbar-width: thin; border: 1px solid rgba(151,178,220,.28); background: rgba(10,15,25,.98);
+      }
+      .consent.options-popover .settings-head { position: sticky; top: -16px; z-index: 2; padding: 2px 0 12px; margin-bottom: 12px; background: rgba(10,15,25,.98); border-bottom: 1px solid rgba(151,178,220,.16); }
+      .consent.options-popover .settings-head .ctext { margin: 0; font-weight: 700; font-size: 16px; }
+      .consent.options-popover .setrow { min-height: 42px; padding: 7px 0; border-bottom: 1px solid rgba(151,178,220,.10); }
+      .consent.options-popover .setrow:last-of-type { border-bottom: 0; }
+      .consent.options-popover .crow { align-items: center; }
       .consent.tracking-consent { width: 360px; padding: 18px; border: 1px solid var(--rs-tab-ring); }
       .tracking-consent .ctext { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
       .tracking-consent .fpath { color: var(--rs-text2); font-size: 12px; margin-bottom: 14px; }
@@ -2980,6 +2987,7 @@ ${THEME_CSS}
     settingsEl.setAttribute("role", "dialog");
     settingsEl.setAttribute("aria-label", "RaSh options");
     const settingsTitle = el("div", "crow");
+    settingsTitle.classList.add("settings-head");
     settingsTitle.style.alignItems = "center";
     settingsTitle.style.justifyContent = "space-between";
     const back = el("button", "btn ghost", "‹  Back");
@@ -2989,6 +2997,7 @@ ${THEME_CSS}
     settingsTitle.appendChild(back);
     settingsTitle.appendChild(el("div", "ctext", "Options"));
     settingsEl.appendChild(settingsTitle);
+    settingsEl.tabIndex = -1;
     try {
       const noticeContainer = settingsEl;
       chrome.storage.local.get('rashPrivacyResetNotice', r => {
