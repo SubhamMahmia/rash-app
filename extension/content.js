@@ -3597,7 +3597,8 @@ ${THEME_CSS}
     if (memoryOnly) {
       const requestId = ++streamRequestSeq;
       activeStreamRequestId = requestId;
-      const message = { type: "RASH_QUERY", mode: 'memory-only', question: q, history: memoryTurns, requestId: requestId };
+      const message = { type: "RASH_QUERY", mode: 'memory-only', question: q, history: memoryTurns,
+        contextToken: typeof assistantContextToken === "string" ? assistantContextToken : "", requestId: requestId };
       safeSend(
         message,
         (res) => {

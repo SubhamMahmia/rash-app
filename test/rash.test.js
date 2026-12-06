@@ -1398,6 +1398,16 @@ test('page cancellation aborts only that tab request and produces a friendly err
   assert.doesNotMatch(result.error,/TypeError|AbortError/);
 });
 
+test('file-result follow-ups preserve the server context through streaming and fallback', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'extension/background.js'), 'utf8');
+  assert.match(source, /async function askRaShStreaming\(question, history, onToken, contextToken\)/);
+  assert.match(source, /params\.set\("contextToken", contextToken\)/);
+  assert.match(source, /askRaShStreaming\(question, message\.history, \(text\) =>[\s\S]*message\.contextToken\)/);
+  assert.match(source, /askRaSh\(question, undefined, message\.history, 'memory', undefined, message\.contextToken\)/);
+  const content = fs.readFileSync(path.join(ROOT, 'extension/content.js'), 'utf8');
+  assert.match(content, /mode: 'memory-only', question: q, history: memoryTurns,[\s\S]*contextToken: typeof assistantContextToken/);
+});
+
 test('file retrieval combines local semantic evidence with format and visibility filters', () => {
   const source=fs.readFileSync(path.join(ROOT,'server.js'),'utf8');
   const files=['teamnotes.txt','private.txt','bookings.pdf'].map(name=>({name,folder:'Fixtures',path:path.join('Fixtures',name),modified:'2026-01-01',size:12}));

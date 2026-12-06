@@ -150,11 +150,12 @@ async function askRaSh(question, page, history, mode, signal, contextToken) {
 // service worker's fetch already gives a readable stream, which is all this needs), calling
 // onToken as each one arrives. Returns the final "done" payload, or null if the stream produced
 // nothing usable - the caller then falls back to the ordinary non-streaming askRaSh() above.
-async function askRaShStreaming(question, history, onToken) {
+async function askRaShStreaming(question, history, onToken, contextToken) {
   const params = new URLSearchParams({ question, mode: 'memory' });
   if (Array.isArray(history) && history.length > 0) {
     params.set("history", JSON.stringify(history.slice(-4)));
   }
+  if (typeof contextToken === "string" && contextToken) params.set("contextToken", contextToken);
   const res = await fetch(SERVER + "/api/ask/stream?" + params.toString());
   if (!res.ok || !res.body) return null;
 
@@ -516,7 +517,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 void chrome.runtime.lastError; // tab may have navigated away mid-stream; nothing to do
               });
             }
-          });
+          }, message.contextToken);
         } catch (err) {
           streamed = null;
         }
@@ -525,7 +526,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
 
-        const answer = await askRaSh(question, undefined, message.history, 'memory');
+        const answer = await askRaSh(question, undefined, message.history, 'memory', undefined, message.contextToken);
         sendResponse({ ok: true, kind: "answer", data: answer });
       } catch (err) {
         sendResponse({ ok: false, error: /Abort|Timeout/i.test(err.name) ? "Request timed out or was cancelled. Please try again." : "RaSh is not connected to the desktop app. Open RaSh and try again." });
