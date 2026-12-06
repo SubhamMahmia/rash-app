@@ -12,6 +12,11 @@ tessdata/
 digest-settings.json
 gmail-smtp-credentials.json
 autofill-profile.json
+autofill-profile.enc
+autofill-profile.json.migrated
+dist/
 .env
+.rash-llm-config.json
 rash-inbox/
 node_modules/
+models/

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RaSh — Sovereign Cognitive Architecture</title>
+  <title>RaSh — Private AI Memory for Your Computer</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -54,7 +54,7 @@
     </div>
     <div class="xray-hud-panel bottom-left">
       <div class="hud-label">INFERENCE MATRIX</div>
-      <div class="hud-val">RUNTIME: LOCAL OLLAMA</div>
+      <div class="hud-val">RUNTIME: LOCAL BY DEFAULT</div>
       <div class="hud-val green">MEMORY USE: DEPENDS ON MODEL AND HARDWARE</div>
     </div>
   </div>
@@ -139,7 +139,7 @@
         <a href="#engine" class="nav-anchor">Engine</a>
         <a href="#pipeline" class="nav-anchor">Pipeline</a>
         <a href="#use-cases" class="nav-anchor">Roles</a>
-        <a href="#compare" class="nav-anchor">Comparison</a>
+        <a href="#pipeline" class="nav-anchor">How It Works</a>
         <a href="#faq" class="nav-anchor">FAQ</a>
       </nav>
 
@@ -167,22 +167,22 @@
 
       <div class="hero-capsule-badge">
         <span class="pulse-beacon emerald"></span>
-        <span class="badge-text">LOCAL BY DEFAULT • LOCAL RUNTIME</span>
+        <span class="badge-text">PRIVATE BY DEFAULT • WINDOWS + MAC</span>
       </div>
 
       <h1 class="hero-monument-title">
-        The Autonomous Memory <br />
-        <span class="text-laser-gradient">Built for Absolute Sovereignty.</span>
+        Your private AI memory <br />
+        <span class="text-laser-gradient">for everything on your computer.</span>
       </h1>
 
       <p class="hero-monument-subtext">
-        RaSh continuously indexes what you read, search, and work on through pure text streams. No screenshots. Nothing leaves your laptop unless you turn on Gmail, email digest or voice.
+        RaSh helps you find what you read, saved, downloaded, or wrote—even when you do not remember the filename. Search webpages, PDFs, Word files, spreadsheets, images, and your local memory from one simple panel.
       </p>
 
       <div class="hero-action-matrix">
         <button id="btn-hero-cta" class="btn-laser-stage magnetic-btn">
           <span class="laser-track"></span>
-          <span class="btn-label-text">Open Your Memory Space →</span>
+          <span class="btn-label-text">Try RaSh locally →</span>
         </button>
       </div>
 
@@ -199,7 +199,7 @@
             </div>
             <div class="slab-telemetry">
               <span class="telemetry-pill">HOST: 127.0.0.1</span>
-              <span class="telemetry-pill">LLM: LOCAL OLLAMA</span>
+              <span class="telemetry-pill">LLM: LOCAL BY DEFAULT</span>
             </div>
           </div>
           <div class="slab-terminal-body">
@@ -227,27 +227,29 @@
         <span class="marquee-item">ZERO SCREENSHOTS</span><span class="marquee-star">✦</span>
         <span class="marquee-item">SQLITE WAL STORAGE</span><span class="marquee-star">✦</span>
         <span class="marquee-item">PURE DOM EXTRACTION</span><span class="marquee-star">✦</span>
-        <span class="marquee-item">LOCAL OLLAMA RUNTIME</span><span class="marquee-star">✦</span>
+        <span class="marquee-item">LOCAL AI RUNTIME</span><span class="marquee-star">✦</span>
         <span class="marquee-item">STORED ON THIS LAPTOP</span><span class="marquee-star">✦</span>
-        <span class="marquee-item">NO CLOUD SUBSCRIPTIONS</span><span class="marquee-star">✦</span>
+        <span class="marquee-item">DEEP FILE SEARCH</span><span class="marquee-star">✦</span>
+        <span class="marquee-item">WEB SEARCH IS OPT-IN</span><span class="marquee-star">✦</span>
+        <span class="marquee-item">WINDOWS + MAC</span><span class="marquee-star">✦</span>
         <span class="marquee-item">ZERO SCREENSHOTS</span><span class="marquee-star">✦</span>
         <span class="marquee-item">SQLITE WAL STORAGE</span><span class="marquee-star">✦</span>
         <span class="marquee-item">PURE DOM EXTRACTION</span><span class="marquee-star">✦</span>
-        <span class="marquee-item">LOCAL OLLAMA RUNTIME</span><span class="marquee-star">✦</span>
+        <span class="marquee-item">LOCAL AI RUNTIME</span><span class="marquee-star">✦</span>
       </div>
     </section>
 
     <!-- 3. Bento Box Feature Grid -->
     <section id="engine" class="bento-section scroll-reveal">
       <div class="section-tracer-tag">THE COGNITIVE ENGINE</div>
-      <h2 class="section-monument-head">Unprecedented scale. Uncompromising privacy.</h2>
-      
+      <h2 class="section-monument-head">Find the thing you remember—not just the name.</h2>
+
       <div class="bento-grid">
         <div class="bento-card span-2 tilt-fx">
           <div class="bento-glow cyan"></div>
           <div class="bento-content">
-            <h3>Natural Language Retrieval</h3>
-            <p>Stop searching for keywords. Ask questions the way you think, and let local AI synthesize exact answers from your indexed history.</p>
+            <h3>Ask in your own words</h3>
+            <p>Ask questions naturally and get answers grounded in your saved pages, local memory, and cited sources.</p>
             <div class="bento-visual mock-search">
               <span class="badge-shortcut">⌘K</span>
               <span>"What did Shagun say about the project timeline?"</span>
@@ -258,8 +260,8 @@
         <div class="bento-card span-1 tilt-fx">
           <div class="bento-glow rose"></div>
           <div class="bento-content">
-            <h3>Secret Vault</h3>
-            <p>Vault records are hidden from default search and require a PIN in RaSh. The database and attachments are not encrypted on disk.</p>
+            <h3>Permission-first privacy</h3>
+            <p>Choose which folders, Gmail, voice, and web search RaSh can use. External features are off until you enable them.</p>
             <div class="bento-visual flex-center">
               <span class="giant-icon">🔒</span>
             </div>
@@ -269,8 +271,8 @@
         <div class="bento-card span-1 tilt-fx">
           <div class="bento-glow indigo"></div>
           <div class="bento-content">
-            <h3>Local Reasoning</h3>
-            <p>Powered by Llama 3.2 on Ollama. Runs natively on your GPU/CPU without ever pinging external APIs.</p>
+            <h3>Deep file search</h3>
+            <p>Search filenames, file numbers, PDF text, Word documents, PowerPoint slides, spreadsheets, and image text—even when you forgot the filename.</p>
             <div class="bento-visual flex-center">
               <div class="pulse-ring-bento"></div>
             </div>
@@ -280,8 +282,8 @@
         <div class="bento-card span-2 tilt-fx">
           <div class="bento-glow emerald"></div>
           <div class="bento-content">
-            <h3>Zero Screen Recording</h3>
-            <p>We believe recording your pixels is a massive security flaw. RaSh decodes pure DOM text and local file byte-streams. Storage and processing costs depend on the content.</p>
+            <h3>No screenshots by default</h3>
+            <p>RaSh reads webpage text and supported local files. It does not record your screen. Web search is clearly labeled and opt-in.</p>
             <div class="bento-visual mock-terminal">
               <code>> reading document.body.innerText...</code>
               <code>> Example: page text saved locally.</code>
@@ -295,24 +297,24 @@
     <!-- 4. Architecture Pipeline -->
     <section id="pipeline" class="pipeline-section scroll-reveal">
       <div class="section-tracer-tag center">ARCHITECTURE PIPELINE</div>
-      <h2 class="section-monument-head center">How RaSh Augments Your Mind</h2>
+          <h2 class="section-monument-head center">How RaSh works</h2>
       
       <div class="pipeline-grid">
         <div class="pipeline-line"></div>
         <div class="pipeline-step tilt-fx">
           <div class="step-number">01</div>
-          <h3>Ambient Capture</h3>
-          <p>Text is silently extracted from your browser DOM or dropped files into your <code>inbox/</code> directory. No screen recording; saved files and indexes use disk space.</p>
+          <h3>Capture what you choose</h3>
+          <p>The browser panel saves text locally when RaSh is ON. You choose which local folders RaSh indexes.</p>
         </div>
         <div class="pipeline-step tilt-fx">
           <div class="step-number">02</div>
-          <h3>Atomic Storage</h3>
-          <p>Captured text is stored in a local SQLite database using WAL. The database and attachments are not encrypted on disk; keep backups.</p>
+          <h3>Index files and memory</h3>
+          <p>RaSh extracts searchable text from supported documents and images, then keeps the index on your computer.</p>
         </div>
         <div class="pipeline-step tilt-fx">
           <div class="step-number">03</div>
-          <h3>Neural Synthesis</h3>
-          <p>When you ask a question, Ollama cross-references your database and generates an answer with sources that you should check.</p>
+          <h3>Answer with sources</h3>
+          <p>When you ask a question, RaSh searches the right source—file, memory, page, or web—and labels where the answer came from.</p>
         </div>
       </div>
     </section>
@@ -382,8 +384,8 @@
     <!-- 6. The Manifesto & Hardware Metrics -->
     <section id="manifesto" class="manifesto-section scroll-reveal">
       <div class="manifesto-content">
-        <h2 class="manifesto-text">We don't want your data. <br/> <span class="text-laser-gradient">Period.</span></h2>
-        <p>Nothing leaves your laptop unless you turn on Gmail, email digest or voice.</p>
+          <h2 class="manifesto-text">Your data stays yours. <br/> <span class="text-laser-gradient">You choose the exceptions.</span></h2>
+          <p>Local memory and file search stay on your computer. Gmail, web search, email digest, voice, and cloud AI are separate opt-in choices.</p>
       </div>
     </section>
 
@@ -408,7 +410,7 @@
         </div>
         <div class="faq-item">
           <button class="faq-question">When can data leave my laptop? <span class="faq-icon">+</span></button>
-          <div class="faq-answer"><p>Nothing leaves your laptop unless you turn on Gmail, email digest or voice. Each feature starts off and explains the destination before you enable it.</p></div>
+          <div class="faq-answer"><p>Local memory and file search stay on your computer. Data can leave only when you explicitly enable Gmail, web search, email digest, voice, or a cloud AI provider.</p></div>
         </div>
         <div class="faq-item">
           <button class="faq-question">What happens if my machine crashes? Is my memory lost? <span class="faq-icon">+</span></button>
@@ -425,15 +427,15 @@
     <section class="final-cta-section scroll-reveal">
       <div class="cta-backdrop-glow"></div>
       <h2>Ready to augment your mind?</h2>
-      <p>Initialize your local memory node in seconds. No credit card. No cloud required.</p>
+      <p>Install once, keep RaSh running in the background, and ask from the Chrome panel whenever you need it.</p>
       <button class="btn-laser-stage magnetic-btn" onclick="document.getElementById('btn-open-signup').click()">
         <span class="laser-track"></span>
-        <span class="btn-label-text">Initialize Workspace Now</span>
+        <span class="btn-label-text">Open your workspace</span>
       </button>
     </section>
 
     <footer class="monument-footer">
-      <p>© 2026 RaSh Core Systems. Crafted for absolute digital sovereignty.</p>
+      <p>© 2026 RaSh. Private AI memory for your computer.</p>
     </footer>
 
   </div>
@@ -470,26 +472,16 @@
   <!-- ======================================================== -->
   <!-- VIEW 3: PERSONAL WORKSPACE DASHBOARD                     -->
   <!-- ======================================================== -->
-  <div id="view-app" class="view-section hidden"><section id="privacy-controls" class="digest-card" style="margin:24px;padding:24px"><h2>Privacy settings</h2><p>Nothing leaves your laptop unless you turn on Gmail, email digest or voice.</p><p>Previous external permissions have been reset. The Vault PIN is not disk encryption.</p></section>
+  <div id="view-app" class="view-section hidden">
     
-    <div class="app-telemetry-ribbon"><p>Nothing leaves your laptop unless you turn on Gmail, email digest or voice.</p></div>
     <header class="app-command-header">
       <div class="command-brand-wrap">
-        <svg class="rash-pro-logo sm" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-          <rect width="100" height="100" rx="22" fill="#050505" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
-          <path d="M 50 25 L 75 40 V 70 L 50 85 L 25 70 V 40 Z" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="2"/>
-          <path d="M 50 25 L 75 40 L 50 55 L 25 40 Z" fill="rgba(99, 102, 241, 0.08)" stroke="url(#premiumGrad)" stroke-width="3" stroke-linejoin="round"/>
-          <path d="M 50 55 V 85" stroke="url(#premiumGrad)" stroke-width="3" stroke-linecap="round"/>
-          <path d="M 25 40 L 50 55 M 75 40 L 50 55" stroke="url(#premiumGrad)" stroke-width="3" stroke-linecap="round"/>
-        </svg>
+        <span class="workspace-monogram" aria-hidden="true">R</span>
         <div class="command-brand-titles">
           <div class="command-brand-name">
             <span>RaSh</span>
-            <div class="command-live-chip">
-              <span class="live-dot"></span>WORKSPACE ACTIVE
-            </div>
           </div>
-          <span class="command-subtext" id="user-welcome-label">Continuous ambient memory online.</span>
+          <span class="command-subtext">Personal workspace</span>
         </div>
       </div>
       <div class="command-header-actions">
@@ -501,7 +493,7 @@
         <button id="btn-new-memory" class="btn-laser-compact magnetic-btn"><span class="plus-sign">+</span> Add Memory</button>
         <div class="dock-utility-buttons">
           <button id="btn-export" class="dock-util-btn">Backup</button>
-          <label class="dock-util-btn">Restore<input type="file" id="file-import" accept=".json" style="display:none;" /></label>
+          <label class="dock-util-btn restore-control">Restore<input type="file" id="file-import" accept=".json" class="sr-file" /></label>
           <button id="btn-signout" class="dock-util-btn">Sign Out</button>
           <button id="btn-fetch-gmail" class="dock-util-btn">Fetch Gmail</button>
         </div>
@@ -509,8 +501,11 @@
     </header>
 
     <div id="cmd-k-backdrop" class="cmd-k-backdrop"></div>
-
     <main class="app-workspace-body">
+      <div class="workspace-intro">
+        <h1 id="user-welcome-label">Welcome back</h1>
+        <p>Search your memories or save something for later.</p>
+      </div>
       <!-- Search Bar -->
       <section class="search-command-zone" id="global-search-zone">
         <div class="search-command-zone-wrapper">
@@ -518,7 +513,7 @@
             <div class="search-glow-layer"></div>
             <div class="search-input-inner">
               <div class="search-lens-optic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></div>
-              <input type="text" id="input-ask" placeholder="Ask RaSh anything you remember reading, chatting, or saving... (⌘K)" autocomplete="off" spellcheck="false" />
+              <input type="text" id="input-ask" aria-label="Ask RaSh" placeholder="What did I save last week?" autocomplete="off" spellcheck="false" />
               
               <button id="btn-mic" class="btn-mic magnetic-btn" title="Voice Input">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -538,7 +533,7 @@
           <!-- Drawer moved outside to prevent shrinking -->
           <div id="ask-response-box" class="synthesized-drawer hidden">
             <div class="drawer-topbar">
-              <div class="drawer-title-chip"><span class="pulsing-core"></span><span>Example answer</span></div>
+              <div class="drawer-title-chip"><span class="pulsing-core"></span><span>RaSh response</span></div>
               <button id="btn-close-ask" class="btn-cross-close">✕</button>
             </div>
             <div id="ask-answer-text" class="drawer-response-text"></div>
@@ -547,47 +542,50 @@
         </div>
       </section>
 
-      <section class="digest-card" id="digest-card">
-        <div class="digest-card-header">
-          <div class="digest-card-title">
-            <span class="digest-card-icon">🗞️</span>
-            <span>Weekly Digest</span>
-          </div>
-          <span id="digest-date-label" class="digest-date-label">Loading…</span>
+      <h2 class="workspace-heading">Your memories</h2>
+      <section class="topic-matrix-zone">
+        <div class="matrix-left-rail">
+          <span class="matrix-heading">TOPICS</span>
+          <div class="pills-track" id="category-pills"><button class="pill active" data-category="All">All Memories</button></div>
         </div>
-        <p id="digest-summary-text" class="digest-summary-text">Loading your latest digest…</p>
-        <div class="digest-card-actions">
-          <button id="btn-digest-generate" class="btn-organize-ai magnetic-btn">Generate Now</button>
-          <div class="digest-recipient-row">
-            <input type="email" id="digest-recipient-input" placeholder="Email address for weekly digest" autocomplete="off" />
-            <button id="btn-digest-save-recipient" class="dock-util-btn">Save</button>
+        <div class="matrix-right-rail">
+          <div class="filter-search-box">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" id="input-search" aria-label="Filter saved memories" placeholder="Filter memories" />
           </div>
+          <button id="btn-auto-sort" class="btn-organize-ai magnetic-btn">⚡ Auto-Organize</button>
         </div>
       </section>
 
-      <section class="autofill-card" id="autofill-card">
-        <div class="digest-card-header">
-          <div class="digest-card-title">
-            <span class="digest-card-icon">🧾</span>
-            <span>Autofill Profile</span>
-          </div>
-          <button id="btn-autofill-save" class="dock-util-btn">Save</button>
-        </div>
-        <p class="autofill-card-subtitle">What RaSh has learned to fill into forms for you. Correct anything that's wrong.</p>
-        <div class="autofill-grid">
-          <div class="input-stack"><label for="af-firstName">First Name</label><input type="text" id="af-firstName" /></div>
-          <div class="input-stack"><label for="af-lastName">Last Name</label><input type="text" id="af-lastName" /></div>
-          <div class="input-stack"><label for="af-email">Email</label><input type="email" id="af-email" /></div>
-          <div class="input-stack"><label for="af-phone">Phone</label><input type="text" id="af-phone" /></div>
-          <div class="input-stack"><label for="af-street">Street</label><input type="text" id="af-street" /></div>
-          <div class="input-stack"><label for="af-city">City</label><input type="text" id="af-city" /></div>
-          <div class="input-stack"><label for="af-state">State</label><input type="text" id="af-state" /></div>
-          <div class="input-stack"><label for="af-zip">ZIP</label><input type="text" id="af-zip" /></div>
-          <div class="input-stack"><label for="af-pincode">Pincode</label><input type="text" id="af-pincode" /></div>
-          <div class="input-stack"><label for="af-college">College</label><input type="text" id="af-college" /></div>
-          <div class="input-stack"><label for="af-day">DOB Day</label><input type="text" id="af-day" /></div>
-          <div class="input-stack"><label for="af-month">DOB Month</label><input type="text" id="af-month" /></div>
-          <div class="input-stack"><label for="af-year">DOB Year</label><input type="text" id="af-year" /></div>
+      <section id="cards-grid" class="memory-grid-canvas"></section>
+
+      <div id="empty-state" class="empty-state-viewport hidden">
+        <h3>No memories yet</h3>
+        <p>Start with a note, a page capture, or a file you want to find later.</p>
+        <button type="button" class="btn-laser-compact" id="btn-empty-add-memory">Add your first memory</button>
+      </div>
+      <h2 class="workspace-heading">Workspace settings</h2>
+      <details class="workspace-panel" id="autofill-card">
+        <summary><span>Autofill profile</span><span class="panel-summary-state" id="autofill-summary-state">Private</span></summary>
+        <p id="autofill-status" role="status" aria-live="polite"></p>
+        <button id="profile-retry" type="button" class="dock-util-btn" hidden>Retry loading</button>
+        <button id="profile-unlock" type="button" class="dock-util-btn" hidden>Open Secret Vault</button>
+        <fieldset id="profile-fields" disabled hidden>
+          <legend>Saved form details</legend>
+          <div class="autofill-grid">
+          <div class="input-stack"><label for="af-firstName">First Name</label><input autocomplete="off" type="text" id="af-firstName" /></div>
+          <div class="input-stack"><label for="af-lastName">Last Name</label><input autocomplete="off" type="text" id="af-lastName" /></div>
+          <div class="input-stack"><label for="af-email">Email</label><input autocomplete="off" type="email" id="af-email" /></div>
+          <div class="input-stack"><label for="af-phone">Phone</label><input autocomplete="off" type="text" id="af-phone" /></div>
+          <div class="input-stack"><label for="af-street">Street</label><input autocomplete="off" type="text" id="af-street" /></div>
+          <div class="input-stack"><label for="af-city">City</label><input autocomplete="off" type="text" id="af-city" /></div>
+          <div class="input-stack"><label for="af-state">State</label><input autocomplete="off" type="text" id="af-state" /></div>
+          <div class="input-stack"><label for="af-zip">ZIP</label><input autocomplete="off" type="text" id="af-zip" /></div>
+          <div class="input-stack"><label for="af-pincode">Pincode</label><input autocomplete="off" type="text" id="af-pincode" /></div>
+          <div class="input-stack"><label for="af-college">College</label><input autocomplete="off" type="text" id="af-college" /></div>
+          <div class="input-stack"><label for="af-day">DOB Day</label><input autocomplete="off" type="text" id="af-day" /></div>
+          <div class="input-stack"><label for="af-month">DOB Month</label><input autocomplete="off" type="text" id="af-month" /></div>
+          <div class="input-stack"><label for="af-year">DOB Year</label><input autocomplete="off" type="text" id="af-year" /></div>
           <div class="input-stack">
             <label for="af-gender">Gender</label>
             <select id="af-gender">
@@ -598,29 +596,81 @@
             </select>
           </div>
         </div>
-      </section>
+        <button id="btn-autofill-save" type="button" class="btn-laser-compact" disabled>Save profile</button>
+        </fieldset>
+      </details>
 
-      <section class="topic-matrix-zone">
-        <div class="matrix-left-rail">
-          <span class="matrix-heading">TOPICS</span>
-          <div class="pills-track" id="category-pills"><button class="pill active" data-category="All">All Memories</button></div>
+      <details class="workspace-panel" id="digest-card">
+        <summary>Weekly digest</summary>
+        <span id="digest-date-label" class="digest-date-label"></span>
+        <p id="digest-summary-text" class="digest-summary-text">Loading your latest digest…</p>
+        <div class="digest-card-actions">
+          <button id="btn-digest-generate" class="btn-organize-ai magnetic-btn">Generate Now</button>
+          <details class="delivery-settings"><summary>Delivery email</summary><div class="digest-recipient-row">
+            <input type="email" id="digest-recipient-input" aria-label="Digest delivery email" placeholder="Email address" autocomplete="off" />
+            <button id="btn-digest-save-recipient" class="dock-util-btn">Save</button>
+          </div></details>
         </div>
-        <div class="matrix-right-rail">
-          <div class="filter-search-box">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            <input type="text" id="input-search" placeholder="Type to filter..." />
-          </div>
-          <button id="btn-auto-sort" class="btn-organize-ai magnetic-btn">⚡ Auto-Organize</button>
-        </div>
-      </section>
+      </details>
 
-      <section id="cards-grid" class="memory-grid-canvas"></section>
-      
-      <div id="empty-state" class="empty-state-viewport hidden">
-        <div class="empty-radar-optic"><div class="radar-scan-ring"></div><div class="radar-core-symbol">🗂️</div></div>
-        <h3>No Memories Recorded</h3>
-        <p>Drop a document into your <code>inbox/</code> folder, or click <strong>+ Add Memory</strong> above.</p>
+      <details id="privacy-controls" class="workspace-panel"><summary>Privacy and permissions</summary><p>Local memory and file search stay on this computer. Gmail, web search, email digest, voice, and cloud AI are separate opt-in choices.</p><p>The current Vault PIN controls access but does not encrypt database files or attachments on disk.</p><div id="llm-settings" class="digest-card" style="margin-top:20px;padding:18px"><h3>Choose your AI provider</h3><p>Ollama keeps generation local. Cloud providers are optional and require your own key.</p><div id="llm-providers"></div><label for="llm-api-key">API key</label><div style="display:flex;gap:8px"><input id="llm-api-key" type="password" autocomplete="off" placeholder="Paste your provider key" /><button id="llm-key-toggle" type="button">Show</button></div><div style="display:flex;gap:8px;margin-top:12px"><button id="llm-test" type="button">Test connection</button><button id="llm-save" type="button">Save</button><span id="llm-status" role="status"></span></div></div></details>
+    <details class="workspace-panel"><summary>Setup settings</summary><p>Local memories stay on this device by default. Connected services are optional.</p><button id="setup-reset" type="button">Restart onboarding</button><a href="#privacy-controls">Privacy and permissions</a></details>
+
+    <section id="onboarding-card" class="onboarding-card" aria-labelledby="onboarding-title">
+      <div id="onboarding-journey" aria-label="Private setup">
+        <p id="setup-progress" role="status" aria-live="polite"></p>
+        <section data-setup-step="0"><div class="setup-logo" aria-hidden="true">RaSh</div><h2 tabindex="-1">Your private memory assistant.</h2><p>A quiet place for the things you want to remember.</p></section>
+        <section data-setup-step="1" hidden><h2 tabindex="-1">Your memories. Your control.</h2><ul><li>Memories stay on this device by default.</li><li>No account is required.</li><li>RaSh does not silently upload private memories.</li><li>You control capture, deletion, and connected services.</li></ul></section>
+        <section data-setup-step="2" hidden><h2 tabindex="-1">Choose how to begin</h2><button id="setup-private" type="button">Use RaSh privately</button><button type="button" disabled>Create an account — Coming soon</button><button type="button" disabled>Sign in — Coming soon</button><p>Accounts are planned to support encrypted backup and multi-device sync. They are not available today. No account information is collected here.</p></section>
+        <section data-setup-step="3" hidden><h2 tabindex="-1">Prepare local AI and Chrome</h2><p>RaSh uses Ollama on this computer. Nothing is downloaded until you approve it.</p><div id="setup-ollama" class="setup-health" aria-live="polite"><strong>Checking local AI…</strong><p id="setup-ollama-status">Checking Ollama and required models.</p><div id="setup-ollama-models"></div><button id="setup-ollama-install" type="button" hidden>Install local AI setup</button><button id="setup-ollama-retry" type="button">Check again</button><button id="setup-ollama-cancel" type="button" hidden>Cancel download</button></div><p>Then enable the RaSh Chrome extension. You can continue privately without connecting Chrome.</p></section>
+        <section data-setup-step="4" hidden><h2 tabindex="-1">Set your preferences</h2><p>Existing privacy choices stay unchanged. Configure supported services in <a href="#privacy-controls">Privacy and permissions</a>. Cloud models require a separate explicit choice and your own key; setup never enables them.</p><p>Use the controls below to choose capture sites, exclude websites and local folders, and enable autofill suggestions. Save explicitly to apply changes. Autofill always requires your consent before filling.</p><label><input id="setup-reduced-motion" type="checkbox"> Reduce setup animations</label></section>
+        <fieldset id="setup-capture-preferences"><legend>Capture and autofill preferences</legend>
+          <p>One entry per line. Website rules include subdomains; exclusions take priority. An empty selected-sites list preserves existing extension consent rules and never turns capture on.</p>
+          <label for="setup-sites">Selected capture sites</label><textarea id="setup-sites" rows="3" placeholder="example.com"></textarea>
+          <label for="setup-excluded-sites">Excluded websites</label><textarea id="setup-excluded-sites" rows="3" placeholder="private.example.com"></textarea>
+          <label for="setup-excluded-folders">Excluded folders</label><textarea id="setup-excluded-folders" rows="3"></textarea>
+          <p>Use absolute paths on this computer. Exclusions cover local file discovery, search, opening and reading; they do not erase previously saved memories. Browser folder selection is unavailable. Paths are specific to this device.</p>
+          <label><input id="setup-autofill" type="checkbox"> Enable autofill suggestions (each fill still requires consent)</label>
+          <button id="setup-save-preferences" type="button">Save preferences</button><p id="setup-preferences-status" role="status" aria-live="polite"></p>
+        </fieldset>
+        <section data-setup-step="5" hidden><h2 tabindex="-1">Try asking naturally</h2><p>Illustrative examples only. These cards do not search or save memories.</p><details class="setup-example"><summary>Find the video I watched yesterday</summary><p>Example: one matching video, with its title, date, and Open action.</p></details><details class="setup-example"><summary>What did I read about dental clinics?</summary><p>Example: saved pages about dental clinics, with source citations.</p></details><details class="setup-example"><summary>Show me the file Linda sent me</summary><p>Example: a matching saved file, with Open and Read actions.</p></details></section>
+        <div class="setup-navigation"><button id="setup-back" type="button">Back</button><button id="setup-next" type="button">Continue</button><button id="setup-skip" type="button">Skip setup</button></div>
+        <p id="setup-storage-status" role="status"></p>
       </div>
+      <div class="onboarding-header">
+        <div>
+          <span class="onboarding-eyebrow">FIRST LAUNCH</span>
+          <h2 id="onboarding-title">Set up your private workspace</h2>
+          <p>RaSh is ready on this computer. Complete these steps to capture, search, recall, and autofill with confidence.</p>
+        </div>
+        <button id="btn-dismiss-onboarding" class="dock-util-btn" type="button">I’ll do this later</button>
+      </div>
+      <ol class="onboarding-steps">
+        <li class="onboarding-step is-complete"><span class="onboarding-step-number">1</span><div><strong>RaSh desktop installed</strong><span>Local storage and the dashboard are ready.</span></div><span class="onboarding-status">Ready</span></li>
+        <li class="onboarding-step" id="onboarding-extension-step">
+          <span class="onboarding-step-number">2</span>
+          <div><strong>Install the RaSh Chrome extension</strong>
+            <span>For a test installation, follow the unpacked extension instructions.</span>
+            <div class="onboarding-actions">
+              <button id="btn-install-extension" class="btn-laser-compact" type="button" disabled>Install Chrome Extension</button>
+              <button id="btn-extension-help" class="dock-util-btn" type="button">Unpacked extension help</button>
+            </div>
+            <p id="onboarding-extension-help" class="onboarding-help hidden">Open <code>chrome://extensions</code>, enable Developer mode, choose “Load unpacked”, and select the RaSh <code>extension/</code> folder containing its manifest.</p>
+          </div>
+          <span class="onboarding-status" id="onboarding-extension-status">Store listing pending</span>
+        </li>
+        <li class="onboarding-step" id="onboarding-confirm-step">
+          <span class="onboarding-step-number">3</span>
+          <div><strong>Check the Chrome extension connection</strong>
+            <span>Open Chrome, enable “RaSh Ambient Capture”, then check again. Allow up to 40 seconds for the extension to respond.</span>
+            <div class="onboarding-actions"><button id="btn-retry-extension" class="dock-util-btn" type="button">Check again</button></div>
+          </div>
+          <span class="onboarding-status" id="onboarding-confirm-status" role="status">Waiting</span>
+        </li>
+        <li class="onboarding-step" id="onboarding-server-step"><span class="onboarding-step-number">4</span><div><strong>Confirm the local RaSh server is connected</strong><span id="onboarding-server-message">Checking the local server…</span><div class="onboarding-actions"><button id="btn-retry-server" class="dock-util-btn" type="button">Retry connection</button></div></div><span class="onboarding-status" id="onboarding-server-status">Checking</span></li>
+        <li class="onboarding-step"><span class="onboarding-step-number">5</span><div><strong>Start using RaSh</strong><span>Capture pages or selections, search your memories, ask Smart Recall, and use autofill only when you approve it.</span></div><span class="onboarding-status">Next</span></li>
+      </ol>
+    </section>
     </main>
 
     <!-- Side-Drawer Inspector -->
@@ -645,7 +695,7 @@
           </div>
           <div class="meta-card">
             <span class="meta-label">SECURITY</span>
-            <span class="meta-val">AES-256 Vault</span>
+            <span class="meta-val">PIN-protected locally</span>
           </div>
           <div class="meta-card">
             <span class="meta-label">SAVED</span>
@@ -729,16 +779,21 @@
     <div id="pin-modal" class="auth-backdrop hidden">
       <div class="auth-slab modal-pin-box">
         <div class="auth-slab-laser"></div>
-        <div class="auth-top"><div class="auth-brand-block"><span>🔒</span><h3>Unlock Vault</h3></div><button id="btn-close-pin" class="btn-cross-close">✕</button></div>
+        <div class="auth-top"><div class="auth-brand-block"><span>🔒</span><h3 id="pin-title">Unlock Vault</h3></div><button id="btn-close-pin" aria-label="Close Vault dialog" class="btn-cross-close">✕</button></div>
         <form id="pin-form" class="auth-form-body">
-          <p class="auth-explainer">Vault auto-locks after 5 minutes of inactivity for privacy.</p>
+          <p id="pin-help" class="auth-explainer">Vault auto-locks after 5 minutes of inactivity.</p>
           <div class="input-stack">
-            <input type="password" id="input-pin" placeholder="Enter PIN" required autocomplete="off" />
+            <label for="input-pin">Vault PIN</label>
+            <input type="password" id="input-pin" aria-describedby="pin-help" required autocomplete="off" />
+            <div id="pin-confirm-row" hidden>
+              <label for="input-pin-confirm">Confirm PIN</label>
+              <input type="password" id="input-pin-confirm" inputmode="numeric" maxlength="12" disabled autocomplete="off" />
+            </div>
           </div>
-          <div id="pin-error" class="pin-error-text hidden">Incorrect PIN. Try again.</div>
+          <div id="pin-error" class="pin-error-text hidden" role="alert"></div>
           <div class="auth-actions-row">
             <button type="button" id="btn-cancel-pin" class="btn-dock-edit">Cancel</button>
-            <button type="submit" class="btn-laser-compact magnetic-btn">Unlock</button>
+            <button id="pin-submit" type="submit" class="btn-laser-compact magnetic-btn">Unlock</button>
           </div>
         </form>
       </div>

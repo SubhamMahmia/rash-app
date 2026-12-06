@@ -4,9 +4,61 @@
 // Never captures screenshots or pixels.
 
 const SERVER = "http://127.0.0.1:3000";
+const NOTIFICATION_ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Crect width='128' height='128' rx='24' fill='%23111111'/%3E%3Ctext x='64' y='82' text-anchor='middle' font-size='64' fill='white'%3ER%3C/text%3E%3C/svg%3E";
+
+// Deadline reminders stay on this computer. The extension checks the local server every 15
+// minutes and acknowledges each notification so it is not repeated after the worker restarts.
+async function checkRaShReminders() {
+  try {
+    const res = await fetch(SERVER + "/api/reminders?hours=24");
+    if (!res.ok) return;
+    const data = await res.json();
+    for (const item of (Array.isArray(data.reminders) ? data.reminders : []).slice(0, 5)) {
+      const title = item.due_at && new Date(item.due_at) < new Date() ? "RaSh: overdue commitment" : "RaSh: reminder";
+      chrome.notifications.create("rash-commitment-" + item.id, {
+        type: "basic", iconUrl: NOTIFICATION_ICON, title,
+        message: String(item.text || "You have an upcoming commitment.").slice(0, 180),
+        priority: 1
+      });
+      await fetch(SERVER + "/api/reminders/" + encodeURIComponent(item.id) + "/ack", { method: "POST" });
+    }
+  } catch (_) { /* RaSh may be stopped; retry on the next alarm. */ }
+}
+
+async function checkRaShVersion() {
+  try {
+    const res = await fetch(SERVER + "/api/version");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.updateAvailable && data.updateUrl) {
+      chrome.notifications.create("rash-update-available", {
+        type: "basic", iconUrl: NOTIFICATION_ICON, title: "RaSh update available",
+        message: "A newer RaSh version is ready. Open the update link to install it.", priority: 1
+      });
+    }
+  } catch (_) { /* the panel reports the local connection state when it is used */ }
+}
+chrome.alarms.create("rash-reminders", { periodInMinutes: 15 });
+chrome.alarms.create("rash-version-check", { periodInMinutes: 60 });
+chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "rash-reminders") checkRaShReminders(); });
+chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "rash-version-check") checkRaShVersion(); });
+checkRaShReminders();
+checkRaShVersion();
+
+// Wake the MV3 worker even when Chrome has no page open. No tab data is sent.
+function signalExtensionConnection() {
+  return fetch(SERVER + "/api/version?extension=pulse", {
+    mode: "cors", credentials: "omit", cache: "no-store"
+  }).catch(() => {}); // Desktop may be closed.
+}
+chrome.alarms.create("rash-connection", { periodInMinutes: 0.5 });
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === "rash-connection") signalExtensionConnection();
+});
+signalExtensionConnection();
 
 // Words that suggest the user is asking for a file on their laptop
-const FILE_HINTS = /\b(file|files|assignment|document|pdf|doc|docx|ppt|pptx|xls|xlsx|resume|report|photo|picture|image|download|downloaded)\b|where is my|find my|give me my|show me my/i;
+const FILE_HINTS = /\b(file|files|assignment|document|pdf|doc|docx|ppt|pptx|xls|xlsx|resume|report|photo|picture|image|download|downloaded|deck|presentation|presentations|slide|slides|spreadsheet|folder)\b|\bfind\b|where is my|give me my|show me my|where (?:did|do) i mention|which (?:file|document|pdf)\b/i;
 
 // "What PDF did I save?" is not a request to search this laptop - it asks which files were saved
 // into RaSh, which only the server can answer from its records. Those questions skip the file
@@ -62,19 +114,33 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 
 async function findFile(query) {
-  const res = await fetch(SERVER + "/api/find-file?q=" + encodeURIComponent(query));
+  const res = await fetch(SERVER + "/api/find-file?q=" + encodeURIComponent(query), { signal: AbortSignal.timeout(15000) });
   return await res.json();
+}
+
+async function webSearch(query) {
+  try {
+    const res = await fetch(SERVER + "/api/web-search", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query })
+    });
+    return { ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) };
+  } catch (_) {
+    return { ok: false, status: 0, data: { error: "Can't reach the RaSh server." } };
+  }
 }
 
 // page is only sent for page questions: { title, url, text }. history is the last 4 turns,
 // forwarded as-is so the server can resolve short follow-ups like "and before that?".
-async function askRaSh(question, page, history) {
-  const body = { question: question };
+const pageRequests = new Map();
+async function askRaSh(question, page, history, mode, signal, contextToken) {
+  const body = { question, mode };
   if (page) { body.mode = "page"; body.page = page; }
-  if (Array.isArray(history) && history.length > 0) body.history = history.slice(-4);
+  if (Array.isArray(history)) body.history = history.slice(-4);
+  if (typeof contextToken === "string") body.contextToken = contextToken;
   const res = await fetch(SERVER + "/api/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: signal || AbortSignal.timeout(55000),
     body: JSON.stringify(body)
   });
   return await res.json();
@@ -85,7 +151,7 @@ async function askRaSh(question, page, history) {
 // onToken as each one arrives. Returns the final "done" payload, or null if the stream produced
 // nothing usable - the caller then falls back to the ordinary non-streaming askRaSh() above.
 async function askRaShStreaming(question, history, onToken) {
-  const params = new URLSearchParams({ question: question });
+  const params = new URLSearchParams({ question, mode: 'memory' });
   if (Array.isArray(history) && history.length > 0) {
     params.set("history", JSON.stringify(history.slice(-4)));
   }
@@ -120,14 +186,21 @@ async function askRaShStreaming(question, history, onToken) {
   return finalData;
 }
 
-async function openFile(filePath, reveal) {
+async function openFile(filePath, reveal, page, quote) {
   const res = await fetch(SERVER + "/api/open-file", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ path: filePath, reveal: reveal === true })
+    body: JSON.stringify({ path: filePath, reveal: reveal === true, ...(Number.isInteger(page) && page > 0 ? { page, quote } : {}) })
   });
   const data = await res.json();
   return { ok: res.ok, data: data };
+}
+
+async function readFile(filePath) {
+  const res = await fetch(SERVER + "/api/read-file", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: filePath })
+  });
+  return { ok: res.ok, data: await res.json().catch(() => ({})) };
 }
 
 // ---------- Gmail (read-only, fetched live only when asked) ----------
@@ -164,6 +237,7 @@ async function saveAttachment(name, base64Data, isSensitive) {
       "x-file-name": encodeURIComponent(name).slice(0, 300),
       "x-is-sensitive": isSensitive === true ? "true" : "false"
     },
+    signal: AbortSignal.timeout(55000),
     body: bytes
   });
   const data = await res.json().catch(() => ({}));
@@ -196,10 +270,15 @@ function cleanSources(list) {
       n: n,
       id: Number.isInteger(Number(s.id)) ? Number(s.id) : 0,
       title: clip(s.title, 200),
+      type: ['Video', 'File', 'PDF', 'Page', 'Email', 'Image', 'Folder', 'Memory'].includes(s.type) ? s.type : 'Memory',
       site: site,
       category: clip(s.category, 60),
       when: clip(s.when, 80),
       urlOrPath: /^https?:\/\//i.test(loc) ? loc : (site === "Saved file" ? loc : ""),
+      canRead: s.canRead === true,
+      page: site === "Saved file" && Number.isInteger(s.page) && s.page > 0 ? s.page : null,
+      quote: site === "Saved file" ? clip(s.quote, 1000) : "",
+      extraction: s.extraction === "ocr" ? "ocr" : "text",
     };
   }).filter(Boolean);
 }
@@ -234,7 +313,18 @@ function cleanChatItem(m) {
   if (m.role === "files") {
     const items = (Array.isArray(m.items) ? m.items : [])
       .slice(0, 5)
-      .map((f) => ({ name: clip(f && f.name, 300), folder: clip(f && f.folder, 500), path: clip(f && f.path, 600) }))
+      .map((f) => ({
+        name: clip(f && f.name, 300),
+        folder: clip(f && f.folder, 500),
+        path: clip(f && f.path, 600),
+        canRead: f?.canRead === true,
+        modified: clip(f?.modified, 40),
+        match: clip(f && f.match, 240),
+        match_reason: clip(f && f.match_reason, 160),
+        page: Number.isInteger(f?.page) && f.page > 0 ? f.page : null,
+        quote: clip(f?.quote, 1000),
+        extraction: f?.extraction === 'ocr' ? 'ocr' : 'text'
+      }))
       .filter((f) => f.name && f.path);
     return items.length ? { ...base, role: "files", items: items } : null;
   }
@@ -244,6 +334,15 @@ function cleanChatItem(m) {
 // All history writes go through one queue, so two tabs writing at the same moment cannot lose messages.
 let chatQueue = Promise.resolve();
 let stateQueue = Promise.resolve(); // serializes rashEnabled writes (see RASH_SET_STATE below)
+let welcomeQueue=Promise.resolve();
+function claimWelcome() {
+  const run=welcomeQueue.then(async()=>{
+    const stored=await chrome.storage.local.get('rashLastWelcomeAt'),now=Date.now();
+    if(now-(Number(stored.rashLastWelcomeAt)||0)<60*60*1000)return false;
+    await chrome.storage.local.set({rashLastWelcomeAt:now});return true;
+  });
+  welcomeQueue=run.catch(()=>{});return run;
+}
 function updateChat(change) {
   const run = chatQueue.then(async () => {
     const got = await chrome.storage.local.get(CHAT_KEY);
@@ -255,10 +354,17 @@ function updateChat(change) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if(message.type==='RASH_CLAIM_GREETING'){
+    claimWelcome().then(welcome=>sendResponse({ok:true,welcome}),()=>sendResponse({ok:false,welcome:false}));return true;
+  }
   if (message.type === 'RASH_PRIVACY_GET' || message.type === 'RASH_PRIVACY_SET') {
     gmailRequest('/api/digest/settings', message.type === 'RASH_PRIVACY_SET' ? {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(message.settings || {})
     } : undefined).then(sendResponse);
+    return true;
+  }
+  if (message.type === 'RASH_WEB_SEARCH') {
+    webSearch(String(message.query || '')).then(sendResponse);
     return true;
   }
   // Add messages to the shared conversation (kept to the last CHAT_MAX)
@@ -281,8 +387,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // Silent profile learning from a form the user filled in themselves - fire-and-forget from
-  // the content script's side, but we still return the server's result in case it's ever needed.
+  // Profile learning is only called after the content script has shown explicit consent.
   if (message.type === "RASH_AUTOFILL_LEARN") {
     gmailRequest("/api/autofill-profile/learn", {
       method: "POST",
@@ -324,6 +429,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "RASH_CANCEL_PAGE") {
+    pageRequests.get(sender.tab?.id + ":" + message.requestId)?.abort();
+    sendResponse({ ok: true });
+    return false;
+  }
+
   // Answer a question: file requests go to the file finder, everything else to Ask
   if (message.type === "RASH_QUERY") {
     (async () => {
@@ -333,25 +444,65 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       try {
-        // Page questions go straight to the page-only answer; "memory-only" skips the file finder
-        const p = message.page;
-        if (message.mode === "page" && p && typeof p.text === "string") {
-          const pageAnswer = await askRaSh(question, {
-            title: clip(p.title, 300),
-            url: safeHttpUrl(p.url),
-            text: clip(p.text, 20000)
-          }, message.history);
-          sendResponse({ ok: true, kind: "answer", data: pageAnswer });
+        // Auto intent and conversational references belong to the server. The opaque
+        // token is forwarded only; it never enters worker state or shared history.
+        if (message.mode === "auto") {
+          const key = sender.tab?.id + ":" + message.requestId;
+          const controller = new AbortController();
+          pageRequests.set(key, controller);
+          const timer = setTimeout(() => controller.abort(), 55000);
+          try {
+            const data = await askRaSh(question, undefined, message.history, "auto", controller.signal, message.contextToken);
+            sendResponse({ ok: true, kind: "answer", data });
+          } finally {
+            clearTimeout(timer);
+            pageRequests.delete(key);
+          }
           return;
         }
-        if (message.mode !== "memory-only" && FILE_HINTS.test(question) && !isSavedFileQuestion(question)) {
+        // File intent must win over page context. Otherwise a request such as "find my RaSh pitch
+        // deck" gets sent to the current webpage and the panel says it is reading the page.
+        if (message.mode === "general") {
+          const data = await askRaSh(question, undefined, undefined, "general");
+          sendResponse({ ok: true, kind: "answer", data });
+          return;
+        }
+        if (message.mode === "file" || (!message.mode && FILE_HINTS.test(question) && !isSavedFileQuestion(question))) {
           const fileResult = await findFile(question);
           if (fileResult && fileResult.found) {
             sendResponse({ ok: true, kind: "file", data: fileResult });
             return;
           }
+          // A file request must never fall through to the current webpage or a
+          // general model guess. Return a precise not-found response instead.
+          sendResponse({ ok: true, kind: "answer", data: {
+            found: false,
+            source: "files",
+            message: "I couldn't find that file on this computer. Try a shorter name or check that its folder is included in RaSh's file search."
+          } });
+          return;
         }
 
+        // Page questions use the current page only after file search found nothing.
+        const p = message.page;
+        if (message.mode === "page" && p && typeof p.text === "string") {
+          const key = sender.tab?.id + ":" + message.requestId;
+          const controller = new AbortController();
+          pageRequests.set(key, controller);
+          const timer = setTimeout(() => controller.abort(), 55000);
+          try {
+            const pageAnswer = await askRaSh(question, {
+              title: clip(p.title, 300),
+              url: safeHttpUrl(p.url),
+              text: clip(p.text, 20000), subject: clip(p.subject, 100), summary: p.summary === true
+            }, undefined, "page", controller.signal);
+            sendResponse({ ok: true, kind: "answer", data: pageAnswer });
+          } finally {
+            clearTimeout(timer);
+            pageRequests.delete(key);
+          }
+          return;
+        }
         // Try streaming first, pushing each token to the tab that asked so the widget can show
         // words as they arrive; the tab matches them by requestId, in case a newer question has
         // since started. Any failure (old server, network hiccup, bad stream) falls back to the
@@ -374,10 +525,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
 
-        const answer = await askRaSh(question, undefined, message.history);
+        const answer = await askRaSh(question, undefined, message.history, 'memory');
         sendResponse({ ok: true, kind: "answer", data: answer });
       } catch (err) {
-        sendResponse({ ok: false, error: String(err) });
+        sendResponse({ ok: false, error: /Abort|Timeout/i.test(err.name) ? "Request timed out or was cancelled. Please try again." : "RaSh is not connected to the desktop app. Open RaSh and try again." });
       }
     })();
     return true;
@@ -387,7 +538,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "RASH_OPEN") {
     (async () => {
       try {
-        const result = await openFile(message.path, message.reveal);
+        const result = await openFile(message.path, message.reveal, message.page, message.quote);
         sendResponse(result);
       } catch (err) {
         sendResponse({ ok: false, error: String(err) });
@@ -396,21 +547,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "RASH_READ_FILE") {
+    readFile(message.path).then(sendResponse, (err) => sendResponse({ ok: false, data: { error: String(err) } }));
+    return true;
+  }
+
   // Pull the text out of an attached PDF/text file so the panel can ask questions about it.
   // This does NOT save the file - that is still only "remember this".
   if (message.type === "RASH_FILE_TEXT") {
     (async () => {
+      const key = message.requestId === undefined ? null : sender.tab?.id + ":" + message.requestId;
+      const controller = new AbortController();
+      if (key) pageRequests.set(key, controller);
+      const timer=setTimeout(()=>controller.abort(),95000);
       try {
         const bytes = base64ToBytes(String(message.data || ""));
         const res = await fetch(SERVER + "/api/file-text", {
           method: "POST",
-          headers: { "Content-Type": "application/octet-stream" },
-          body: bytes
+          headers: {
+            "Content-Type": "application/octet-stream",
+            // The server uses the filename to choose the correct reader for ZIP-based Office
+            // and OpenDocument files. It is metadata only; the bytes remain local.
+            "x-file-name": encodeURIComponent(String(message.name || "attached-file")).slice(0, 300)
+          },
+          body: bytes,
+          signal: controller.signal
         });
         const data = await res.json().catch(() => ({}));
         sendResponse({ ok: res.ok, status: res.status, data: data });
       } catch (err) {
         sendResponse({ ok: false, status: 0, data: { error: "Can't reach the RaSh server. Start it and try again." } });
+      } finally {
+        clearTimeout(timer);
+        if(key)pageRequests.delete(key);
       }
     })();
     return true;
@@ -421,8 +590,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       try {
         const body = { question: message.question };
-        if (typeof message.text === "string") body.text = message.text;
-        if (typeof message.image === "string") body.image = message.image;
+        if (typeof message.path === "string" && message.path) body.path = message.path;
+        else {
+          if (typeof message.text === "string") body.text = message.text;
+          if (typeof message.image === "string") body.image = message.image;
+        }
         if (message.mode) body.mode = message.mode;
         const res = await fetch(SERVER + "/api/ask-file", {
           method: "POST",

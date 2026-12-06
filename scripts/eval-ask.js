@@ -560,16 +560,20 @@ function sleep(ms) {
 }
 
 async function waitForServer(base, child) {
-  const started = Date.now();
-  while (Date.now() - started < SERVER_START_TIMEOUT_MS) {
-    if (child.exitCode !== null) throw new Error(`test server exited early (code ${child.exitCode})`);
-    try {
-      const r = await httpJson(base, '/api/system', {}, 2000);
-      if (r.status === 200) return r.body;
-    } catch (_) { /* not listening yet */ }
-    await sleep(300);
-  }
-  throw new Error('test server did not start within 60s');
+  await new Promise((resolve, reject) => {
+    const deadline = setTimeout(() => reject(Error('test server readiness timed out')), SERVER_START_TIMEOUT_MS);
+    child.once('error', err => { clearTimeout(deadline); reject(err); });
+    child.once('exit', code => { clearTimeout(deadline); reject(Error('test server exited with code ' + code)); });
+    child.on('message', message => {
+      if (message.type === 'rash-ready' && message.port === Number(new URL(base).port)) {
+        clearTimeout(deadline);
+        resolve();
+      }
+    });
+  });
+  const response = await httpJson(base, '/api/system', {}, 2000);
+  if (response.status !== 200) throw Error('ready server did not return system information');
+  return response.body;
 }
 
 // Waits until every record the server intends to index is indexed. Smart Recall v2 exposes
@@ -682,8 +686,8 @@ async function main() {
   const overrides = Object.fromEntries(Object.entries(OVERRIDES).filter(([, v]) => v));
   const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     cwd: ROOT,
-    env: { ...process.env, ...overrides, RASH_TEST_MODE: '1', RASH_PORT: String(port), RASH_DB_PATH: dbPath },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, ...overrides, RASH_TEST_MODE: '1', RASH_DESKTOP: '1', RASH_USER_DATA_DIR: workDir, RASH_PORT: String(port), RASH_DB_PATH: dbPath },
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     windowsHide: true,
   });
   const onLog = (chunk) => {
@@ -752,9 +756,9 @@ async function main() {
     }
 
     const passed = results.filter((r) => r.pass).length;
-    const modelAnswers = results.filter((r) => /^hybrid/.test(r.route) && r.ms > 500); // went to the answer model
-    console.log(`\nScore: ${passed}/${results.length}   median answer time: ${(median(results.map((r) => r.ms)) / 1000).toFixed(1)}s` +
-      (modelAnswers.length ? `   median model-written answer: ${(median(modelAnswers.map((r) => r.ms)) / 1000).toFixed(1)}s (${modelAnswers.length} question${modelAnswers.length === 1 ? '' : 's'})` : ''));
+    if (passed !== results.length) exitCode = 1;
+    if(flag('report'))fs.writeFileSync(path.resolve(flag('report')),JSON.stringify({mode:'Synthetic temporary database; real installed local models',answerModel:system.answerModel||system.model,embedModel:process.env.RASH_EMBED_MODEL||'nomic-embed-text',passed,total:results.length,medianMs:median(results.map(r=>r.ms)),slowestMs:Math.max(...results.map(r=>r.ms)),cases:results.map(r=>({...r,text:safeExcerpt(r.text)}))},null,2));
+    console.log(`\nScore: ${passed}/${results.length}   median answer time: ${(median(results.map((r) => r.ms)) / 1000).toFixed(1)}s   slowest answer: ${(Math.max(...results.map(r=>r.ms))/1000).toFixed(1)}s`);
   } catch (err) {
     exitCode = 2;
     console.error('\nEval could not run: ' + err.message);

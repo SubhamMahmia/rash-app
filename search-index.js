@@ -17,7 +17,7 @@ const crypto = require('crypto');
 const CONFIG = {
   OLLAMA_URL: 'http://127.0.0.1:11434',
   EMBED_MODEL: process.env.RASH_EMBED_MODEL || 'nomic-embed-text',
-  EMBED_DIMS: 768,
+  EMBED_DIMS: /^(?:bge-m3|qwen3-embedding:0\.6b)(?::latest)?$/i.test(process.env.RASH_EMBED_MODEL || '') ? 1024 : 768,
   // llama3.2:3b by default: on this CPU-only laptop it is about twice as fast as llama3.1:8b, and
   // at 2.6 GB (vs 5.6 GB) it is the same model the rest of RaSh already uses, so only one LLM ever
   // has to stay in memory. Set RASH_ANSWER_MODEL=llama3.1:8b for the bigger model.
@@ -47,8 +47,8 @@ const CONFIG = {
   // rejects every unanswerable one before any LLM call. The margins are thin, so the answer model's
   // "I couldn't find that" stays as a second gate.
   RELEVANCE_FLOOR: Number(process.env.RASH_RELEVANCE_FLOOR) || 0.61,
-  DOC_PREFIX: 'search_document: ', // nomic-embed-text task prefixes - it is trained to expect them
-  QUERY_PREFIX: 'search_query: ',
+  DOC_PREFIX: /^(?:bge-m3|qwen3-embedding:0\.6b)(?::latest)?$/i.test(process.env.RASH_EMBED_MODEL || '') ? '' : 'search_document: ',
+  QUERY_PREFIX: /^qwen3-embedding:0\.6b(?::latest)?$/i.test(process.env.RASH_EMBED_MODEL || '') ? 'Instruct: Retrieve the document passage that answers the question.\nQuery: ' : /^bge-m3(?::latest)?$/i.test(process.env.RASH_EMBED_MODEL || '') ? '' : 'search_query: ',
   EMBED_BATCH: 16, // chunks per /api/embed call
   RECORDS_PER_BATCH: 4, // records per worker step; the worker checks for a waiting question between steps
   EMBED_TIMEOUT_MS: 60000, // one batch call (the first one also loads the model)
@@ -138,7 +138,7 @@ function removeStrayIndexData() {
       DELETE FROM chunks WHERE record_id NOT IN (SELECT id FROM records WHERE is_sensitive = 0);
       DELETE FROM record_events WHERE record_id NOT IN (SELECT id FROM records WHERE is_sensitive = 0);
     `);
-  })();
+  }).immediate();
 }
 
 // Records saved before this table existed get one event, at their last_updated.
@@ -167,7 +167,7 @@ function detectBackend(vecLoaded) {
 // Chunking
 // ---------------------------------------------------------------------------
 function contentHash(record) {
-  return crypto.createHash('sha256').update(String(record.form_name) + '\u0000' + String(record.content)).digest('hex');
+  return crypto.createHash('sha256').update(String(record.form_name) + '\u0000' + String(record.content) + '\u0000' + [record.tags || '', record.category || '', record.source_url || ''].join('\u0000')).digest('hex');
 }
 
 function hostOf(url) {
@@ -204,7 +204,8 @@ function sentencesOf(body) {
 }
 
 function chunkRecord(record) {
-  const header = chunkHeader(record);
+  const metadata = [record.category, record.tags, record.source_url].filter(Boolean).join(' · ').slice(0, 500);
+  const header = chunkHeader(record) + (metadata ? ' | ' + metadata : '');
   const sentences = sentencesOf(helpers.recordBody(record));
   if (sentences.length === 0) return [header];
 
@@ -310,9 +311,12 @@ function enqueue(recordId) {
 // with vectors, so keyword search remains available while Ollama is unavailable.
 function indexKeywords(recordId) {
   if (!db || !Number.isInteger(Number(recordId))) return;
-  const rec = db.prepare('SELECT id, form_name, content, is_sensitive FROM records WHERE id = ?').get(Number(recordId));
+  const rec = db.prepare('SELECT id, form_name, content, tags, category, source_url, is_sensitive FROM records WHERE id = ?').get(Number(recordId));
   if (!rec || rec.is_sensitive === 1) { purgeRecord(recordId); return; }
+  if (!helpers.recordVisible(rec.form_name, rec.source_url)) { db.transaction(deleteChunks)(recordId); return; }
   const hash = contentHash(rec);
+  const current = db.prepare('SELECT content_hash FROM chunks WHERE record_id = ? LIMIT 1').get(rec.id);
+  if (current?.content_hash === hash) return;
   const texts = chunkRecord(rec);
   const insertChunk = db.prepare('INSERT INTO chunks (record_id, chunk_index, text, content_hash, embedding) VALUES (?, ?, ?, ?, NULL)');
   const insertFts = db.prepare('INSERT INTO chunks_fts (rowid, text) VALUES (?, ?)');
@@ -381,13 +385,14 @@ async function runWorker() {
 // be retried. A record deleted, moved to the vault or edited while its embeddings were being made
 // is skipped, and an edited one is re-queued.
 async function indexRecords(ids) {
-  const load = db.prepare('SELECT id, form_name, content, is_sensitive FROM records WHERE id = ?');
+  const load = db.prepare('SELECT id, form_name, content, tags, category, source_url, is_sensitive FROM records WHERE id = ?');
   const current = db.prepare('SELECT content_hash, COUNT(*) AS n, SUM(embedding IS NULL) AS missing FROM chunks WHERE record_id = ? GROUP BY content_hash');
 
   const work = [];
   for (const id of ids) {
     const rec = load.get(id);
     if (!rec || rec.is_sensitive === 1) { purgeRecord(id); continue; }
+    if (!helpers.recordVisible(rec.form_name, rec.source_url)) { db.transaction(deleteChunks)(id); continue; }
     const hash = contentHash(rec);
     const have = current.all(id);
     if (have.length === 1 && have[0].content_hash === hash && !have[0].missing) continue; // already current
@@ -411,7 +416,7 @@ async function indexRecords(ids) {
       const vecs = vectors.slice(offset, offset + w.texts.length);
       offset += w.texts.length;
       const rec = load.get(w.id);
-      if (!rec || rec.is_sensitive === 1) { deleteChunks(w.id); continue; }
+      if (!rec || rec.is_sensitive === 1 || !helpers.recordVisible(rec.form_name, rec.source_url)) { deleteChunks(w.id); continue; }
       if (contentHash(rec) !== w.hash) { queue.add(w.id); continue; }
       deleteChunks(w.id);
       w.texts.forEach((text, i) => {
@@ -454,10 +459,18 @@ function queueStale() {
     stored.set(row.record_id, stored.has(row.record_id) ? null : row); // two hashes for one record = stale
   }
   let n = 0;
-  for (const rec of db.prepare('SELECT id, form_name, content FROM records WHERE is_sensitive = 0').iterate()) {
+  const stale = [];
+  const hidden = [];
+  for (const rec of db.prepare('SELECT id, form_name, content, tags, category, source_url FROM records WHERE is_sensitive = 0').iterate()) {
+    if (!helpers.recordVisible(rec.form_name, rec.source_url)) { if (stored.has(rec.id)) hidden.push(rec.id); continue; }
     const s = stored.get(rec.id);
-    if (!s || s.missing || s.content_hash !== contentHash(rec)) { queue.add(rec.id); n++; }
+    const changed = !s || s.content_hash !== contentHash(rec);
+    if (changed) stale.push(rec.id);
+    if (changed || s.missing) { queue.add(rec.id); n++; }
   }
+  // Finish the read cursor before writing to this connection. Keep only record IDs in memory.
+  db.transaction(() => { for (const id of hidden) deleteChunks(id); })();
+  for (const id of stale) indexKeywords(id);
   progress = { done: 0, target: n, loggedAt: 0 };
   const total = db.prepare('SELECT COUNT(*) AS n FROM records WHERE is_sensitive = 0').get().n;
   console.log(n > 0 ? `[Index] ${n} of ${total} record(s) need indexing; working through them in the background.` : `[Index] All ${total} record(s) are indexed.`);
@@ -570,6 +583,9 @@ module.exports = {
   endQuery,
   status,
   embedQuery,
+  refreshVisibility() { queueStale(); scheduleWorker(0); },
+  embedBatch,
+  cosine,
   vectorSearch,
   keywordSearch,
   chunkText,

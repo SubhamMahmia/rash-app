@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RaSh Sunny</title>
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; background: transparent; overflow: hidden; }
+    body { display: grid; place-items: center; user-select: none; -webkit-app-region: drag; }
+    .sunny {
+      width: 128px; height: 128px;
+      background: url("../extension/assets/RaSh-Sunny-sprite-sheet.png") no-repeat 80% 50%;
+      background-size: 600% 100%;
+      image-rendering: pixelated;
+      filter: drop-shadow(0 8px 14px rgba(56, 88, 150, .28));
+      animation: none;
+    }
+    @keyframes float { 0%, 100% { transform: translateY(2px) rotate(-1deg); } 50% { transform: translateY(-7px) rotate(1deg); } }
+    @keyframes blink { 0%, 91%, 100% { background-position: 80% 50%; } 94% { background-position: 80% 50%; } }
+    .working .sunny { animation: float 2s ease-in-out infinite; }
+    .reaction .sunny { animation: float .8s ease-out 1; }
+    .still .sunny { animation: none; }
+    @media (prefers-reduced-motion: reduce) { .sunny { animation: none !important; } }
+  </style>
+</head>
+<body aria-label="RaSh Sunny companion. Drag to move."><div class="sunny" aria-hidden="true"></div>
+<script>
+  const poses={idle:'80%',thinking:'60%',searching:'20%',success:'80%',clarification:'40%',speaking:'60%',error:'40%'};
+  let current='idle',settle;
+  window.rashCompanionState=({state='idle',animated=true}={})=>{
+    if(!Object.hasOwn(poses,state))state='idle';
+    document.body.classList.toggle('still',!animated);
+    if(state===current)return;
+    current=state;clearTimeout(settle);
+    document.querySelector('.sunny').style.backgroundPosition=poses[state]+' 50%';
+    document.body.setAttribute('aria-label','RaSh Sunny: '+state+'. Drag to move.');
+    document.body.classList.toggle('working',['thinking','searching','speaking'].includes(state));
+    document.body.classList.toggle('reaction',['success','clarification','error'].includes(state));
+    if(['success','clarification','error'].includes(state))settle=setTimeout(()=>window.rashCompanionState({state:'idle',animated}),1800);
+  };
+</script></body>
+</html>

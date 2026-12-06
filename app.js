@@ -10,6 +10,8 @@
 
 // ==============================================================================
 // 0. CINEMATIC BOOT LOADER & INITIALIZATION
+// Replace this one value with the published Chrome Web Store listing URL.
+const CHROME_EXTENSION_STORE_URL = 'https://chromewebstore.google.com/detail/rash-ambient-capture/REPLACE_WITH_PUBLISHED_EXTENSION_ID';
 // ==============================================================================
 window.addEventListener('load', () => {
   setTimeout(() => {
@@ -296,63 +298,9 @@ if (btnXray) {
 // ==============================================================================
 // 3. CONTEXTUAL AI WHISPERS & HERO TYPEWRITER
 // ==============================================================================
-const whisperTexts = [
-  'Ask RaSh anything you remember reading or saving... (⌘K)',
-  'Retrieve my flight details to Sikkim...',
-  'What did Shagun say about the project timeline?',
-  'Recall my AWS server configs from last month...',
-  "Find the notes from yesterday's sync..."
-];
-
 const inputAsk = document.getElementById('input-ask');
-let wIdx = 0;
-let wCharIdx = 0;
-let wIsDeleting = false;
-let wTimer;
-
-function playWhispers() {
-  if (!inputAsk) return;
-
-  const currentText = whisperTexts[wIdx];
-
-  if (wIsDeleting) {
-    wCharIdx--;
-  } else {
-    wCharIdx++;
-  }
-
-  inputAsk.setAttribute('placeholder', currentText.substring(0, wCharIdx));
-
-  let speed = wIsDeleting ? 20 : 60 + Math.random() * 20;
-
-  if (!wIsDeleting && wCharIdx === currentText.length) {
-    speed = 4000;
-    wIsDeleting = true;
-  } else if (wIsDeleting && wCharIdx === 0) {
-    wIsDeleting = false;
-    wIdx = (wIdx + 1) % whisperTexts.length;
-    speed = 800;
-  }
-
-  wTimer = setTimeout(playWhispers, speed);
-}
-
-setTimeout(playWhispers, 2000);
-
-if (inputAsk) {
-  inputAsk.addEventListener('focus', () => {
-    clearTimeout(wTimer);
-    inputAsk.setAttribute('placeholder', 'Search local memory...');
-  });
-
-  inputAsk.addEventListener('blur', () => {
-    if (!inputAsk.value) {
-      wIsDeleting = false;
-      wCharIdx = 0;
-      playWhispers();
-    }
-  });
-}
+const searchShortcut = document.querySelector('#global-search-zone .key-indicator');
+if (searchShortcut) searchShortcut.textContent = /Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 
 const typeText = 'What was the roll number and batch from my college doc?';
 const typeElement = document.getElementById('typewriter-text');
@@ -516,16 +464,7 @@ function renderPaletteResults(query) {
             tempUnlockedRecord = target;
             tempUnlockedRecord.sourceElement = document.getElementById(`card-${target.id}`) || null;
 
-            const pinModalElem = document.getElementById('pin-modal');
-            const inputPinElem = document.getElementById('input-pin');
-            const pinErrorElem = document.getElementById('pin-error');
-
-            if (pinModalElem) pinModalElem.classList.remove('hidden');
-            if (inputPinElem) {
-              inputPinElem.value = '';
-              inputPinElem.focus();
-            }
-            if (pinErrorElem) pinErrorElem.classList.add('hidden');
+            openPinDialog();
           } else {
             const sourceCard = document.getElementById(`card-${target.id}`);
             openInspector(target, sourceCard, false);
@@ -718,7 +657,62 @@ function readFileAsText(file) {
 // ==============================================================================
 // 6. VOICE RECOGNITION (MIC) & TELEMETRY MODULE
 // ==============================================================================
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+function createLocalSpeechRecognition(transcribe) {
+  return class LocalSpeechRecognition {
+    static localOnly = true;
+    static wav(chunks, rate) {
+      const input = new Float32Array(chunks.reduce((n,c)=>n+c.length,0));
+      let offset=0;for(const chunk of chunks){input.set(chunk,offset);offset+=chunk.length;}
+      const count=Math.floor(input.length*16000/rate), buffer=new ArrayBuffer(44+count*2), view=new DataView(buffer);
+      const text=(at,value)=>[...value].forEach((c,i)=>view.setUint8(at+i,c.charCodeAt(0)));
+      text(0,'RIFF');view.setUint32(4,buffer.byteLength-8,true);text(8,'WAVE');text(12,'fmt ');
+      view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,16000,true);
+      view.setUint32(28,32000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);text(36,'data');view.setUint32(40,count*2,true);
+      for(let i=0;i<count;i++){
+        const from=Math.floor(i*rate/16000),to=Math.max(from+1,Math.floor((i+1)*rate/16000));
+        let value=0;for(let j=from;j<to&&j<input.length;j++)value+=input[j];
+        value=Math.max(-1,Math.min(1,value/(to-from)));view.setInt16(44+i*2,value<0?value*32768:value*32767,true);
+      }
+      return buffer;
+    }
+    async start() {
+      if(this.active)return;
+      this.controller?.abort();
+      this.active=true;const turn=this.turn=(this.turn||0)+1;this.chunks=[];
+      try {
+        const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true},video:false});
+        if(!this.active||turn!==this.turn){stream.getTracks().forEach(t=>t.stop());return;}
+        this.stream=stream;this.context=new (window.AudioContext||window.webkitAudioContext)();
+        this.source=this.context.createMediaStreamSource(stream);this.processor=this.context.createScriptProcessor(4096,1,1);
+        const silent=this.context.createGain();silent.gain.value=0;this.silent=silent;
+        this.processor.onaudioprocess=event=>{if(this.active)this.chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));};
+        this.source.connect(this.processor);this.processor.connect(silent);silent.connect(this.context.destination);
+        await this.context.resume();this.onstart?.();this.timer=setTimeout(()=>this.stop(),45000);
+      }catch(error){this.onerror?.({error:'Local microphone unavailable: '+error.message});this.abort();}
+    }
+    release() {
+      clearTimeout(this.timer);this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;
+      this.source?.disconnect();this.processor?.disconnect();this.silent?.disconnect();this.context?.close().catch(()=>{});
+    }
+    async stop() {
+      if(!this.active)return;
+      this.active=false;const turn=this.turn,rate=this.context?.sampleRate||16000;
+      this.release();this.onstop?.();this.processing=true;this.controller=new AbortController();
+      try {
+        if(!this.chunks.length)throw Error('No speech was recorded.');
+        const wav=this.constructor.wav(this.chunks,rate);this.chunks=[];
+        const transcript=await transcribe(wav,this.controller.signal);
+        if(turn===this.turn)this.onresult?.({resultIndex:0,results:[[{transcript}]]});
+      }catch(error){if(turn===this.turn&&error.name!=='AbortError')this.onerror?.({error:error.message});}
+      finally{if(turn===this.turn){this.processing=false;this.onend?.();}}
+    }
+    abort(){this.turn=(this.turn||0)+1;this.active=false;this.processing=false;this.chunks=[];this.controller?.abort();this.release();this.onend?.();}
+  };
+}
+const SpeechRecognition = createLocalSpeechRecognition(async (wav, signal) => {
+  const response=await fetch('/api/file-text',{method:'POST',headers:{'Content-Type':'audio/wav','x-file-name':'speech.wav'},body:wav,signal});
+  const data=await response.json();if(!response.ok)throw Error(data.error||'Local transcription failed.');return data.text;
+});
 let recognition = null;
 let isListening = false;
 const btnMic = document.getElementById('btn-mic');
@@ -731,8 +725,9 @@ if (SpeechRecognition) {
   recognition.onstart = () => {
     isListening = true;
     if (btnMic) btnMic.classList.add('listening');
-    if (inputAsk) inputAsk.placeholder = 'Listening (browser speech service)...';
+    if (inputAsk) inputAsk.placeholder = 'Listening locally (Whisper). Click again to transcribe…';
   };
+  recognition.onstop=()=>{isListening=false;btnMic?.classList.remove('listening');if(inputAsk)inputAsk.placeholder='Transcribing locally…';};
 
   recognition.onresult = (event) => {
     let transcript = '';
@@ -757,6 +752,7 @@ function stopListening() {
   if (btnMic) btnMic.classList.remove('listening');
   if (inputAsk && !inputAsk.value) inputAsk.placeholder = 'Ask RaSh anything...';
 }
+document.addEventListener('visibilitychange',()=>{if(document.hidden)recognition?.abort();});
 
 if (btnMic) {
   btnMic.addEventListener('click', async () => {
@@ -794,7 +790,7 @@ if (btnSimulate) {
 
     const role = roleRaw.toLowerCase();
     let domain = 'proprietary workflows and critical assets';
-    let painPoint = 'without exposing intellectual property to external APIs';
+    let painPoint = 'keeping captured text on your laptop by default';
     let action = 'instantly cross-reference insights and generate high-level strategy';
 
     if (role.match(/ca|chartered|account|tax|audit|finance|bank|wealth/)) {
@@ -807,7 +803,7 @@ if (btnSimulate) {
       action = 'reconstruct complex patient symptom timelines securely';
     } else if (role.match(/dev|engineer|program|coder|tech|software/)) {
       domain = 'terminal outputs, stack traces, and architecture RFCs';
-      painPoint = 'without pasting proprietary codebase logic into public chat windows';
+      painPoint = 'keeping captured code and debug context local by default';
       action = 'recall exact commands and debug tracebacks with semantic accuracy';
     } else if (role.match(/law|attorney|legal|advocate/)) {
       domain = 'case-law precedents and confidential client affidavits';
@@ -845,7 +841,7 @@ if (btnSimulate) {
         setTimeout(() => {
           if (roleFinalOutput) roleFinalOutput.classList.remove('hidden');
 
-          const finalAnswer = `As a ${capRole}, RaSh operates as your local memory assistant. By continuously indexing your ${domain} strictly on your local SSD, you can ${action} — ${painPoint}.`;
+          const finalAnswer = `As a ${capRole}, RaSh operates as your private memory assistant. By indexing your ${domain} on your local SSD by default, you can ${action} — ${painPoint}.`;
 
           let charIdx = 0;
 
@@ -906,13 +902,214 @@ const askResponseBox = document.getElementById('ask-response-box');
 const askAnswerText = document.getElementById('ask-answer-text');
 const toastContainer = document.getElementById('toast-container');
 
+const onboardingCard = document.getElementById('onboarding-card');
+const onboardingExtensionStatus = document.getElementById('onboarding-extension-status');
+const onboardingConfirmStatus = document.getElementById('onboarding-confirm-status');
+const onboardingServerStatus = document.getElementById('onboarding-server-status');
+const onboardingServerMessage = document.getElementById('onboarding-server-message');
+
+function setOnboardingStatus(element, text, state) {
+  if (!element) return;
+  element.textContent = text;
+  element.dataset.state = state || '';
+}
+
+async function refreshExtensionStatus() {
+  const retry = document.getElementById('btn-retry-extension');
+  if (retry.disabled) return;
+  retry.disabled = true;
+  setOnboardingStatus(onboardingConfirmStatus, 'Retrying…', 'checking');
+  try {
+    const response = await fetch('/api/version?extension=check', {
+      cache: 'no-store', signal: AbortSignal.timeout(45000)
+    });
+    if (!response.ok || (await response.json()).extensionConnected !== true) throw new Error('Unavailable');
+    setOnboardingStatus(onboardingConfirmStatus, 'Connected', 'ok');
+  } catch {
+    setOnboardingStatus(onboardingConfirmStatus, 'Unavailable', 'error');
+  } finally {
+    retry.disabled = false;
+  }
+}
+
+async function checkOnboardingServer() {
+  setOnboardingStatus(onboardingServerStatus, 'Checking', 'checking');
+  if (onboardingServerMessage) onboardingServerMessage.textContent = 'Checking the local server…';
+  try {
+    const response = await fetch('/api/version', { cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    setOnboardingStatus(onboardingServerStatus, 'Connected', 'ok');
+    if (onboardingServerMessage) onboardingServerMessage.textContent = `Local RaSh server ${data.version || ''} is responding.`.trim();
+  } catch (error) {
+    setOnboardingStatus(onboardingServerStatus, 'Unavailable', 'error');
+    if (onboardingServerMessage) onboardingServerMessage.textContent = 'RaSh could not reach the local server. Start the desktop app, then retry.';
+  }
+}
+
+function setupOnboarding() {
+  if (!onboardingCard) return;
+  if (localStorage.getItem('rash_onboarding_dismissed') === 'true') onboardingCard.classList.add('hidden');
+  if (!onboardingCard.classList.contains('hidden')) refreshExtensionStatus();
+  checkOnboardingServer();
+  const install = document.getElementById('btn-install-extension');
+  const published = /^https:\/\/chromewebstore\.google\.com\/detail\/(?:[a-z0-9-]+\/)?[a-p]{32}\/?$/.test(CHROME_EXTENSION_STORE_URL);
+  install.disabled = !published;
+  setOnboardingStatus(onboardingExtensionStatus, published ? 'Store listing available' : 'Store listing pending', published ? 'ok' : 'waiting');
+  if (published) install.addEventListener('click', () => window.open(CHROME_EXTENSION_STORE_URL, '_blank', 'noopener,noreferrer'));
+  document.getElementById('btn-extension-help')?.addEventListener('click', () => document.getElementById('onboarding-extension-help')?.classList.toggle('hidden'));
+  document.getElementById('btn-retry-extension')?.addEventListener('click', refreshExtensionStatus);
+  document.getElementById('btn-retry-server')?.addEventListener('click', checkOnboardingServer);
+  document.getElementById('btn-dismiss-onboarding')?.addEventListener('click', () => { localStorage.setItem('rash_onboarding_dismissed', 'true'); onboardingCard.classList.add('hidden'); });
+  setupLocalAiCheck();
+}
+
+let RASH_REQUIRED_MODELS = ['nomic-embed-text'];
+let setupPullController = null;
+function setupLocalAiCheck() {
+  const box = document.getElementById('setup-ollama');
+  const status = document.getElementById('setup-ollama-status');
+  const models = document.getElementById('setup-ollama-models');
+  const install = document.getElementById('setup-ollama-install');
+  const retry = document.getElementById('setup-ollama-retry');
+  const cancel = document.getElementById('setup-ollama-cancel');
+  if (!box || !status || !models) return;
+  const render = (text, state) => { status.textContent = text; status.dataset.state = state || ''; };
+  async function check() {
+    render('Checking Ollama…', 'checking'); models.textContent = '';
+    if (install) install.hidden = true;
+    try {
+      const configResponse = await fetch('/api/version');
+      if (configResponse.ok) {
+        const config = (await configResponse.json()).localModels;
+        if (config) RASH_REQUIRED_MODELS = [...new Set([config.answer, config.embedding, config.fileAnswer].filter(Boolean))];
+      }
+      const response = await fetch('http://127.0.0.1:11434/api/tags', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Ollama is not responding. Install Ollama, start it, then check again.');
+      const data = await response.json();
+      const ready=new Set();
+      const estimates={'llama3.2:3b':2.0,'llama3.1:8b':4.9,'nomic-embed-text':.27,'qwen3:4b':2.5,'qwen3-embedding:0.6b':.64};
+      for(const model of RASH_REQUIRED_MODELS){
+        const entry=(data.models||[]).find(m=>m.name===model||m.name===model+':latest');let local=false;
+        if(entry&&!/cloud/i.test(model))try{
+          const r=await fetch('http://127.0.0.1:11434/api/show',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model})});
+          const info=await r.json();local=r.ok&&!!info.model_info&&!info.remote_model&&!info.remote_host;
+        }catch(_){}
+        if(local)ready.add(model);
+        const size=entry?.size?entry.size/1e9:estimates[model],row=document.createElement('p');
+        row.textContent=model+(size?' · approximately '+size.toFixed(2)+' GB':' · size shown during download')+': '+(local?'ready locally':entry?'needs repair or is not a local model':'missing');
+        row.dataset.state=local?'ok':'error';models.appendChild(row);
+      }
+      const missing = RASH_REQUIRED_MODELS.filter(model => !ready.has(model));
+      if (missing.length) { render('Ollama is running, but required models are missing. Approve installation to download them locally.', 'error'); if (install) { install.hidden = false; install.textContent = `Install ${missing.length} local model${missing.length === 1 ? '' : 's'}`; install.onclick = () => pullModels(missing); } }
+      else render('Local AI is ready. RaSh can answer locally and search by meaning.', 'ok');
+    } catch (error) {
+      let installed=false;try{installed=(await (await fetch('/api/system')).json()).ollama?.cliInstalled===true;}catch(_){}
+      render(installed?'Ollama is installed but is not responding. Start Ollama, then check again.':error.message||'Ollama is unavailable. Install and start Ollama, then check again.','error');
+    }
+  }
+  async function pullModels(missing) {
+    if(setupPullController)return;
+    if(missing.some(model=>/cloud/i.test(model))){render('A cloud model cannot be installed for private local answers.','error');return;}
+    if (!window.confirm(`Download ${missing.join(' and ')} from Ollama on this computer? RaSh will not send your memories.`)) return;
+    setupPullController = new AbortController(); if (cancel) cancel.hidden = false; if (install) install.hidden = true;
+    try {
+      for (const model of missing) {
+        render(`Downloading ${model}…`, 'checking');
+        const response = await fetch('http://127.0.0.1:11434/api/pull', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({model, stream:true}), signal: setupPullController.signal });
+        if (!response.ok || !response.body) throw new Error(`Ollama could not download ${model}.`);
+        const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = '';
+        const progress=line=>{let item;try{item=JSON.parse(line);}catch(_){return;}if(item.error)throw Error(item.error);if(item.total&&Number.isFinite(item.completed))render(`Downloading ${model}: ${Math.round(item.completed/item.total*100)}%`,'checking');else if(item.status)render(`Downloading ${model}: ${item.status}`,'checking');};
+        for (;;) { const part = await reader.read(); if (part.done) break; buffer += decoder.decode(part.value, {stream:true}); const lines=buffer.split('\n');buffer=lines.pop()||'';for(const line of lines)progress(line); }
+        if(buffer.trim())progress(buffer);
+      }
+      render('Local AI setup completed.', 'ok'); await check();
+    } catch (error) { render(error.name === 'AbortError' ? 'Download cancelled.' : (error.message || 'Download failed. Try again.'), 'error'); if (install) install.hidden = false; }
+    finally { setupPullController = null; if (cancel) cancel.hidden = true; }
+  }
+  if (retry) retry.onclick = check;
+  if (cancel) cancel.onclick = () => setupPullController?.abort();
+  check();
+}
+
+setupOnboarding();
+
+// Setup stores navigation and motion preferences only; no records or credentials.
+function initializeSetupJourney() {
+  const journey = document.getElementById('onboarding-journey');
+  if (!journey || !journey.querySelectorAll) return;
+  const panels = Array.from(journey.querySelectorAll('[data-setup-step]'));
+  let state = { step: 0, complete: false, reducedMotion: false };
+  try {
+    const saved = JSON.parse(localStorage.getItem('rash_setup_v1') || 'null');
+    if (saved && Number.isInteger(saved.step) && saved.step >= 0 && saved.step < panels.length) {
+      state = { step: saved.step, complete: saved.complete === true, reducedMotion: saved.reducedMotion === true };
+    }
+  } catch (_) { /* Corrupt or unavailable storage starts a fresh local setup. */ }
+  const get = id => document.getElementById(id);
+  function persist() {
+    try { localStorage.setItem('rash_setup_v1', JSON.stringify(state)); }
+    catch (_) { get('setup-storage-status').textContent = 'Setup works for this session, but this browser could not save your progress.'; }
+  }
+  function render(focus = false) {
+    document.documentElement?.setAttribute('data-rash-motion',state.reducedMotion?'off':'on');
+    onboardingCard.classList.toggle('hidden', state.complete);
+    journey.classList.toggle('reduce-motion', state.reducedMotion);
+    panels.forEach((panel, index) => { panel.hidden = index !== state.step; });
+    get('setup-capture-preferences').hidden = state.step !== 4;
+    get('setup-progress').textContent = `Step ${state.step + 1} of ${panels.length}`;
+    get('setup-back').disabled = state.step === 0;
+    get('setup-next').textContent = state.step === panels.length - 1 ? 'Start using RaSh' : 'Continue';
+    get('setup-reduced-motion').checked = state.reducedMotion;
+    if (focus && !state.complete) panels[state.step].querySelector('h2')?.focus();
+  }
+  get('setup-next').addEventListener('click', () => { if (state.step === panels.length - 1) state.complete = true; else state.step++; persist(); render(true); });
+  get('setup-back').addEventListener('click', () => { state.step = Math.max(0, state.step - 1); persist(); render(true); });
+  get('setup-private').addEventListener('click', () => { state.step = 3; persist(); render(true); });
+  const skip = () => { state.complete = true; persist(); render(); };
+  get('setup-skip').addEventListener('click', skip);
+  get('btn-dismiss-onboarding')?.addEventListener('click', skip);
+  get('setup-reset').addEventListener('click', () => { state.step = 0; state.complete = false; persist(); render(true); });
+  get('setup-reduced-motion').addEventListener('change', event => { state.reducedMotion = event.target.checked; persist(); render(); });
+  render();
+}
+initializeSetupJourney();
+
+async function initializeCapturePreferences() {
+  const button = document.getElementById('setup-save-preferences');
+  if (!button) return;
+  const status = document.getElementById('setup-preferences-status');
+  const fields = { captureSites: 'setup-sites', excludedSites: 'setup-excluded-sites', excludedFolders: 'setup-excluded-folders' };
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/digest/settings');
+    if (!response.ok) throw Error('Unavailable');
+    const settings = await response.json();
+    for (const [key, id] of Object.entries(fields)) document.getElementById(id).value = (settings[key] || []).join('\n');
+    document.getElementById('setup-autofill').checked = settings.autofillEnabled === true;
+    button.disabled = false;
+  } catch (_) { status.textContent = 'Could not load preferences. Reload when the local server is connected.'; }
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      const settings = { confirmed: true, autofillEnabled: document.getElementById('setup-autofill').checked };
+      for (const [key, id] of Object.entries(fields)) settings[key] = document.getElementById(id).value.split('\n').map(value => value.trim()).filter(Boolean);
+      const response = await fetch('/api/digest/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) });
+      if (!response.ok) throw Error('Check hostnames and absolute folder paths.');
+      status.textContent = 'Preferences saved on this device.';
+    } catch (_) { status.textContent = 'Could not save. Check website hostnames, absolute folder paths, and the local server connection.'; }
+    finally { button.disabled = false; }
+  });
+}
+initializeCapturePreferences();
+
 function syncView() {
   if (isAuthenticated) {
     if (viewLanding) viewLanding.classList.add('hidden');
     if (viewApp) viewApp.classList.remove('hidden');
     if (userWelcomeLabel) {
-      userWelcomeLabel.innerText = `Welcome back, ${currentUser}. Ambient memory online.`;
-      loadDigest(); loadAutofillProfile();
+      const displayName = currentUser.includes('@') ? '' : currentUser.trim();
+      userWelcomeLabel.textContent = displayName ? `Welcome back, ${displayName}` : 'Welcome back';
     }
     fetchRecords();
   } else {
@@ -983,7 +1180,11 @@ if (document.getElementById('btn-signout')) {
   document.getElementById('btn-signout').addEventListener('click', () => {
     isAuthenticated = false;
     isVaultUnlocked = false;
-    vaultToken = null;
+    releaseVaultToken();
+    document.getElementById('autofill-card').open = false;
+    document.getElementById('digest-card').open = false;
+    document.querySelector('.delivery-settings').open = false;
+    resetDigestPanel();
     localStorage.removeItem('rash_user_authenticated');
     showToast('Workspace view closed. This is not a security lock.');
     syncView();
@@ -992,6 +1193,20 @@ if (document.getElementById('btn-signout')) {
 
 let vaultTimeout;
 
+function releaseVaultToken() {
+  askHistory = [];
+  askContextToken = '';
+  revokeVaultToken(vaultToken);
+  vaultToken = null;
+  loadAutofillProfile();
+}
+
+function revokeVaultToken(token) {
+  if (token) fetch('/api/vault/lock', {
+    method: 'POST', headers: { 'x-vault-token': token }
+  }).catch(() => showToast('Could not confirm the Vault lock with the local server.'));
+}
+
 function resetVaultTimer() {
   if (!isVaultUnlocked) return;
 
@@ -999,7 +1214,7 @@ function resetVaultTimer() {
 
   vaultTimeout = setTimeout(() => {
     isVaultUnlocked = false;
-    vaultToken = null;
+    releaseVaultToken();
 
     const vaultIcon = document.getElementById('vault-icon');
     const vaultLabel = document.getElementById('vault-label');
@@ -1178,12 +1393,7 @@ function renderCards() {
           tempUnlockedRecord = target;
           tempUnlockedRecord.sourceElement = node;
 
-          if (pinModal) pinModal.classList.remove('hidden');
-          if (inputPin) {
-            inputPin.value = '';
-            inputPin.focus();
-          }
-          if (pinError) pinError.classList.add('hidden');
+          openPinDialog();
         } else {
           openInspector(target, node, false);
         }
@@ -1544,19 +1754,93 @@ if (document.getElementById('btn-inspect-delete')) {
 // 11. ASK LOCAL AI, SECURE VAULT VALIDATION & EXPORT
 // ==============================================================================
 const btnAskSubmit = document.getElementById('btn-ask-submit');
+let askHistory = [];
+let askContextToken = '';
+
+function renderAskResult(data) {
+  document.documentElement?.setAttribute('data-rash-state',data.error||data.kind==='model-unavailable'||data.status==='search_error'?'error':data.kind==='clarification'||data.status==='no_match'||data.status==='no_permission'?'clarification':'success');
+  const meta = document.getElementById('ask-source-meta');
+  const unavailable = data.kind === 'model-unavailable' || /model-unavailable$/.test(data.route || '');
+  if (meta) {
+    meta.replaceChildren();
+    meta.setAttribute('aria-live', 'polite');
+    meta.textContent = data.error || data.status === 'search_error' ? 'Request failed' : data.status === 'no_permission' ? 'Folder access needed' : data.kind === 'clarification' ? 'More detail needed' : unavailable ? 'Answer unavailable' :
+      data.source === 'general' ? 'General knowledge' : data.source === 'files' ? 'From your files' : data.source_label === 'From your Vault' ? data.source_label : data.found ? 'RaSh' : 'No matching memory found';
+    for (const source of data.sources || []) {
+      const card = document.createElement('article');
+      card.className = 'recall-result';
+      const title = document.createElement('h3');
+      title.textContent = source.title || 'Saved memory';
+      card.appendChild(title);
+      const details = document.createElement('p');
+      details.className = 'recall-result-meta';
+      details.textContent = [source.type || 'Memory', source.when, source.site].filter(Boolean).join(' · ');
+      card.appendChild(details);
+      if (source.description) {
+        const description = document.createElement('p');
+        description.textContent = source.description;
+        card.appendChild(description);
+      }
+      if (source.quote) {
+        const quote = document.createElement('blockquote');
+        quote.dataset.pdfQuote = 'true';
+        quote.textContent = source.quote;
+        card.appendChild(quote);
+      }
+      if (/^https?:\/\//i.test(source.urlOrPath || '')) {
+        const open = document.createElement('a');
+        open.textContent = 'Open';
+        open.href = source.urlOrPath;
+        open.target = '_blank';
+        open.rel = 'noopener noreferrer';
+        card.appendChild(open);
+      } else if (source.site === 'Saved file' && source.urlOrPath) {
+        for (const action of (source.canRead ? ['Open', 'Read'] : ['Open'])) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = action;
+          button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+              const response = await fetch('/api/' + action.toLowerCase() + '-file', {
+                method: 'POST', headers: { 'Content-Type': 'application/json',
+                  ...(isVaultUnlocked && vaultToken ? { 'x-vault-token': vaultToken } : {}) },
+                body: JSON.stringify({ path: source.urlOrPath, ...(source.page ? { page: source.page, quote: source.quote } : {}) })
+              });
+              const result = await response.json();
+              if (!response.ok) throw new Error('File unavailable');
+              if (action === 'Read' && askAnswerText) askAnswerText.textContent = result.text || 'No readable text found.';
+              button.textContent = action === 'Read' ? 'Read' : source.page && !result.pageOpened ? `Opened · go to page ${source.page}` : 'Opened';
+            } catch (_) { button.textContent = 'Try ' + action.toLowerCase() + ' again'; }
+            finally { button.disabled = false; }
+          });
+          card.appendChild(button);
+        }
+      }
+      meta.appendChild(card);
+    }
+  }
+  if (askAnswerText) askAnswerText.textContent = data.error ? 'Could not complete your request. Please try again.' :
+    !data.found && !unavailable ? (data.source === 'files' ? data.message || 'No reliable PDF passage matched.' : 'No matching memory found. Try a name, topic, or date.') :
+    data.answer || data.message || 'RaSh returned an empty response.';
+}
 
 async function handleAsk() {
   if (!inputAsk) return;
   const query = inputAsk.value.trim();
   if (!query) return;
+  document.documentElement?.setAttribute('data-rash-state','thinking');
+  if (btnAskSubmit?.disabled) return;
 
   document.body.classList.remove('cmd-k-active');
 
   if (btnAskSubmit) {
-    btnAskSubmit.innerText = 'Synthesizing...';
+    btnAskSubmit.innerText = 'Working…';
     btnAskSubmit.disabled = true;
   }
-  if (askAnswerText) askAnswerText.innerText = '';
+  if (askAnswerText) askAnswerText.textContent = 'Checking your request…';
+  const sourceMeta = document.getElementById('ask-source-meta');
+  if (sourceMeta) sourceMeta.replaceChildren();
   if (askResponseBox) askResponseBox.classList.remove('hidden');
 
   try {
@@ -1566,31 +1850,22 @@ async function handleAsk() {
         'Content-Type': 'application/json',
         ...(isVaultUnlocked && vaultToken ? { 'x-vault-token': vaultToken } : {})
       },
-      body: JSON.stringify({ question: query })
+      body: JSON.stringify({ question: query, history: isVaultUnlocked ? [] : askHistory, contextToken: isVaultUnlocked ? '' : askContextToken }),
+      signal: AbortSignal.timeout(180000)
     });
     const data = await res.json();
-
-    const sourceMeta = document.getElementById('ask-source-meta');
-    if (sourceMeta) {
-      sourceMeta.innerText = data.found ? `Extracted from: ${data.form_name}` : 'Synthesized via general logic';
-    }
-
-    const ans = data.answer || 'Local engine is offline. Start the backend.';
-    let i = 0;
-
-    function streamAns() {
-      if (i < ans.length) {
-        if (askAnswerText) askAnswerText.textContent += ans.charAt(i);
-        i++;
-        setTimeout(streamAns, 12);
-      }
-    }
-
-    streamAns();
+    if (!res.ok) throw new Error('Request failed');
+    renderAskResult(data);
+    // Keep only public titles in transient follow-up context, never Vault content.
+    askContextToken = isVaultUnlocked ? '' : data.contextToken || '';
+    askHistory = isVaultUnlocked ? [] : [...askHistory, { role: 'user', text: query },
+      { role: 'assistant', text: (data.sources || []).map(s => '"' + String(s.title).replace(/"/g, '') + '"').join(', ') }].slice(-8);
   } catch (err) {
     if (askAnswerText) {
-      askAnswerText.innerText = 'Unable to establish connection to local inference matrix.';
+      askAnswerText.innerText = 'Could not read a response from the local RaSh server.';
     }
+    askHistory = [];
+    askContextToken = '';
   } finally {
     if (btnAskSubmit) {
       btnAskSubmit.innerHTML = '<span>Ask RaSh</span><span class="btn-laser-arrow">→</span>';
@@ -1612,11 +1887,63 @@ if (inputAsk) {
 }
 
 // VAULT VALIDATION LOGIC
+const confirmPin = document.getElementById('input-pin-confirm');
+const pinSubmit = document.getElementById('pin-submit');
+let pinDialogVersion = 0;
+let creatingPin = false;
+
+function showPinError(message) {
+  pinError.textContent = message;
+  pinError.classList.remove('hidden');
+}
+
+function setPinMode(setup) {
+  creatingPin = setup;
+  document.getElementById('pin-title').textContent = setup ? 'Create Vault PIN' : 'Unlock Vault';
+  document.getElementById('pin-help').textContent = setup
+    ? 'Choose 6 to 12 digits for your Vault on this computer.'
+    : 'Vault auto-locks after 5 minutes of inactivity.';
+  document.getElementById('pin-confirm-row').hidden = !setup;
+  confirmPin.disabled = !setup;
+  confirmPin.required = setup;
+  inputPin.inputMode = setup ? 'numeric' : 'text';
+  inputPin.maxLength = setup ? 12 : 64;
+  pinSubmit.textContent = setup ? 'Create PIN' : 'Unlock';
+  pinSubmit.disabled = false;
+}
+
+async function openPinDialog() {
+  const version = ++pinDialogVersion;
+  document.getElementById('pin-form').reset();
+  pinError.classList.add('hidden');
+  pinModal.classList.remove('hidden');
+  setPinMode(false);
+  pinSubmit.disabled = true;
+  try {
+    const response = await fetch('/api/vault/status', { cache: 'no-store' });
+    if (!response.ok) throw Error();
+    const { needsSetup } = await response.json();
+    if (typeof needsSetup !== 'boolean') throw Error();
+    if (version !== pinDialogVersion) return;
+    setPinMode(needsSetup);
+    inputPin.focus();
+  } catch (_) {
+    if (version === pinDialogVersion) showPinError('Could not check your Vault. Close and reopen it to retry.');
+  }
+}
+
+function closePinDialog() {
+  pinDialogVersion++;
+  document.getElementById('pin-form').reset();
+  pinModal.classList.add('hidden');
+  tempUnlockedRecord = null;
+}
+
 if (document.getElementById('btn-vault-toggle')) {
   document.getElementById('btn-vault-toggle').addEventListener('click', () => {
     if (isVaultUnlocked) {
       isVaultUnlocked = false;
-      vaultToken = null;
+      releaseVaultToken();
       const vIcon = document.getElementById('vault-icon');
       const vLabel = document.getElementById('vault-label');
       const vBtn = document.getElementById('btn-vault-toggle');
@@ -1630,12 +1957,7 @@ if (document.getElementById('btn-vault-toggle')) {
     } else {
       tempUnlockedRecord = null;
 
-      if (pinModal) pinModal.classList.remove('hidden');
-      if (inputPin) {
-        inputPin.value = '';
-        inputPin.focus();
-      }
-      if (pinError) pinError.classList.add('hidden');
+      openPinDialog();
     }
   });
 }
@@ -1643,9 +1965,28 @@ if (document.getElementById('btn-vault-toggle')) {
 if (document.getElementById('pin-form')) {
   document.getElementById('pin-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (pinSubmit.disabled) return;
+    const version = pinDialogVersion;
     const pin = inputPin ? inputPin.value.trim() : '';
-
+    pinSubmit.disabled = true;
+    pinError.classList.add('hidden');
     try {
+      if (creatingPin) {
+        if (!/^[0-9]{6,12}$/.test(pin)) return showPinError('Choose a PIN with 6 to 12 digits.');
+        if (pin !== confirmPin.value) return showPinError('The PINs do not match.');
+        const response = await fetch('/api/vault/setup', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pin, confirmation: confirmPin.value })
+        });
+        const result = await response.json();
+        if (version !== pinDialogVersion) return;
+        if (!response.ok) return showPinError(result.error || 'Could not create your PIN.');
+        document.getElementById('pin-form').reset();
+        setPinMode(false);
+        document.getElementById('pin-help').textContent = 'PIN created. Enter it to unlock your Vault.';
+        inputPin.focus();
+        return;
+      }
       const reqBody = { password: pin };
       if (tempUnlockedRecord) reqBody.record_id = tempUnlockedRecord.id;
 
@@ -1655,17 +1996,22 @@ if (document.getElementById('pin-form')) {
         body: JSON.stringify(reqBody)
       });
       const data = await res.json();
+      if (version !== pinDialogVersion) {
+        revokeVaultToken(data.token);
+        return;
+      }
 
       if (data.success) {
-        vaultToken = data.token || null;
+        inputPin.value = '';
         if (tempUnlockedRecord) {
           let realContentLoaded = false;
           try {
             const secureRes = await fetch('/api/records', {
-              headers: { 'x-vault-token': vaultToken }
+              headers: { 'x-vault-token': data.token }
             });
             if (secureRes.ok) {
               const secureData = await secureRes.json();
+              if (version !== pinDialogVersion) return;
               const realRecord = secureData.find((r) => r.id === tempUnlockedRecord.id);
 
               if (realRecord && realRecord.content && !realRecord.content.includes('LOCKED CONTENT')) {
@@ -1675,8 +2021,10 @@ if (document.getElementById('pin-form')) {
             }
           } catch (err) {
             console.warn('Secure fetch failed.', err);
+          } finally {
+            revokeVaultToken(data.token);
           }
-          vaultToken = null;
+          if (version !== pinDialogVersion) return;
 
           if (!realContentLoaded) {
             if (pinModal) pinModal.classList.add('hidden');
@@ -1689,7 +2037,9 @@ if (document.getElementById('pin-form')) {
           showToast('Opening Vault record...');
           openInspector(tempUnlockedRecord, tempUnlockedRecord.sourceElement, true);
         } else {
+          vaultToken = data.token;
           isVaultUnlocked = true;
+          loadAutofillProfile();
           const vIcon = document.getElementById('vault-icon');
           const vLabel = document.getElementById('vault-label');
           const vBtn = document.getElementById('btn-vault-toggle');
@@ -1699,24 +2049,22 @@ if (document.getElementById('pin-form')) {
           if (vBtn) vBtn.classList.add('unlocked');
 
           if (pinModal) pinModal.classList.add('hidden');
-          showToast('AES-256 Vault Globally Unlocked');
+          showToast('Vault unlocked locally');
           resetVaultTimer();
           fetchRecords();
         }
       } else if (pinError) {
-        pinError.classList.remove('hidden');
+        showPinError(data.error || 'Could not unlock the Vault.');
       }
     } catch (err) {
-      showToast('Could not reach the RaSh server.');
-      if (pinError) pinError.classList.remove('hidden');
+      if (version === pinDialogVersion) showPinError('Could not reach the RaSh server.');
+    } finally {
+      if (version === pinDialogVersion) pinSubmit.disabled = false;
     }
   });
 }
-if (document.getElementById('btn-cancel-pin')) {
-  document.getElementById('btn-cancel-pin').addEventListener('click', () => {
-    if (pinModal) pinModal.classList.add('hidden');
-    tempUnlockedRecord = null;
-  });
+for (const id of ['btn-cancel-pin', 'btn-close-pin']) {
+  document.getElementById(id)?.addEventListener('click', closePinDialog);
 }
 
 if (document.getElementById('btn-new-memory')) {
@@ -1854,7 +2202,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closeCommandPalette();
     if (memoryModal) memoryModal.classList.add('hidden');
-    if (pinModal) pinModal.classList.add('hidden');
+    if (pinModal && !pinModal.classList.contains('hidden')) closePinDialog();
     if (modalAuth) modalAuth.classList.add('hidden');
     if (askResponseBox) askResponseBox.classList.add('hidden');
     document.body.classList.remove('cmd-k-active');
@@ -1905,39 +2253,62 @@ function formatDate(dateStr) {
 // ==============================================================================
 // 13. WEEKLY DIGEST CARD
 // ==============================================================================
+let digestRequest = 0;
+const digestPanel = document.getElementById('digest-card');
+function resetDigestPanel() {
+  digestRequest++;
+  document.getElementById('digest-recipient-input').value = '';
+  document.getElementById('digest-date-label').textContent = '';
+  document.getElementById('digest-summary-text').textContent = '';
+}
+
 async function loadDigest() {
-  const summaryEl = document.getElementById('digest-summary-text');
-  const dateEl = document.getElementById('digest-date-label');
-
-  if (summaryEl && dateEl) {
-    try {
-      const res = await fetch('/api/digest/latest');
-      const data = await res.json();
-
-      if (data.found) {
-        dateEl.innerText = formatDate(data.last_updated);
-        summaryEl.innerText = data.summary;
-      } else {
-        dateEl.innerText = 'No digest yet';
-        summaryEl.innerText = 'Click "Generate Now" to create your first weekly digest.';
-      }
-    } catch (err) {
-      dateEl.innerText = '';
-      summaryEl.innerText = 'Could not load the digest.';
-    }
-  }
-
+  if (!digestPanel.open || !isAuthenticated) return;
+  const version = ++digestRequest;
+  const summary = document.getElementById('digest-summary-text');
+  const date = document.getElementById('digest-date-label');
+  summary.textContent = 'Loading digest…';
+  date.textContent = '';
   try {
-    const settingsRes = await fetch('/api/digest/settings');
-    const settings = await settingsRes.json();
-    const recipientInput = document.getElementById('digest-recipient-input');
-    if (recipientInput && settings && settings.recipient) {
-      recipientInput.value = settings.recipient;
-    }
-  } catch (err) {
-    // Optional to load - the card still works without a saved recipient
+    const response = await fetch('/api/digest/latest');
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (version !== digestRequest) return;
+    date.textContent = data.found ? formatDate(data.last_updated) : '';
+    summary.textContent = data.found ? data.summary : 'Generate your first weekly digest from saved memories.';
+  } catch {
+    if (version === digestRequest) summary.textContent = 'Could not load the digest. Reopen to retry.';
   }
 }
+
+digestPanel.addEventListener('toggle', () => {
+  if (digestPanel.open) loadDigest();
+  else {
+    document.querySelector('.delivery-settings').open = false;
+    resetDigestPanel();
+  }
+});
+
+const deliveryPanel = document.querySelector('.delivery-settings');
+let deliveryVersion = 0;
+deliveryPanel.addEventListener('toggle', async () => {
+  const version = ++deliveryVersion;
+  const input = document.getElementById('digest-recipient-input');
+  const save = document.getElementById('btn-digest-save-recipient');
+  input.value = '';
+  input.disabled = save.disabled = true;
+  if (!deliveryPanel.open || !digestPanel.open || !isAuthenticated) return;
+  try {
+    const response = await fetch('/api/digest/settings');
+    if (!response.ok) throw Error();
+    const settings = await response.json();
+    if (version !== deliveryVersion || !deliveryPanel.open || !digestPanel.open || !isAuthenticated) return;
+    input.value = settings.recipient || '';
+    input.disabled = save.disabled = false;
+  } catch {
+    if (version === deliveryVersion) showToast('Could not load delivery settings. Reopen to retry.');
+  }
+});
 
 if (document.getElementById('btn-digest-generate')) {
   document.getElementById('btn-digest-generate').addEventListener('click', async () => {
@@ -2011,74 +2382,114 @@ const AUTOFILL_PROFILE_FIELDS = [
   ['college', 'af-college'], ['day', 'af-day'], ['month', 'af-month'], ['year', 'af-year'], ['gender', 'af-gender']
 ];
 
+const profilePanel = document.getElementById('autofill-card');
+const profileFields = document.getElementById('profile-fields');
+const profileStatus = document.getElementById('autofill-status');
+const profileSave = document.getElementById('btn-autofill-save');
+const profileRetry = document.getElementById('profile-retry');
+const profileUnlock = document.getElementById('profile-unlock');
+const profileSummaryState = document.getElementById('autofill-summary-state');
 let loadedAutofillProfile = {};
+let profileVersion = 0;
+
+function profileIsOpen() {
+  return profilePanel.open && isAuthenticated && isVaultUnlocked;
+}
+
+function changedProfileFields() {
+  return AUTOFILL_PROFILE_FIELDS.filter(([field, id]) =>
+    document.getElementById(id).value.trim() !== loadedAutofillProfile[field]);
+}
 
 async function loadAutofillProfile() {
+  const version = ++profileVersion;
+  loadedAutofillProfile = {};
+  for (const [, id] of AUTOFILL_PROFILE_FIELDS) {
+    const input = document.getElementById(id);
+    input.value = '';
+    input.removeAttribute('aria-invalid');
+  }
+  profileFields.hidden = profileFields.disabled = profileSave.disabled = true;
+  profileRetry.hidden = true;
+  profileUnlock.hidden = !profilePanel.open || isVaultUnlocked;
+  if (profileSummaryState) profileSummaryState.textContent = profilePanel.open ? 'Private' : 'Ready locally';
+  profileStatus.textContent = 'Unlock Secret Vault to view or edit your form details.';
+  if (!profileIsOpen()) return;
+  profileStatus.textContent = 'Loading your profile…';
   try {
-    const res = await fetch('/api/autofill-profile');
-    const data = await res.json();
-    loadedAutofillProfile = data || {};
-
-    AUTOFILL_PROFILE_FIELDS.forEach(([field, id]) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      let value = loadedAutofillProfile[field] || '';
-      // The gender <select> only has male/female/other as options, so a differently-cased
-      // saved value (e.g. "Male") is matched case-insensitively rather than left blank.
-      if (field === 'gender' && value) {
-        const lower = value.toLowerCase();
-        value = ['male', 'female', 'other'].includes(lower) ? lower : '';
-      }
-      el.value = value;
-    });
-  } catch (err) {
-    showToast('Could not load the autofill profile.');
+    const response = await fetch('/api/autofill-profile', { cache: 'no-store' });
+    if (!response.ok) throw Error();
+    const profile = await response.json();
+    if (version !== profileVersion || !profileIsOpen()) return;
+    if (!profile || typeof profile !== 'object' || Array.isArray(profile) || profile.error) throw Error();
+    for (const [field, id] of AUTOFILL_PROFILE_FIELDS) {
+      const input = document.getElementById(id);
+      const value = String(profile[field] ?? '');
+      input.value = field === 'gender' ? value.toLowerCase() : value;
+      loadedAutofillProfile[field] = input.value;
+    }
+    profileFields.hidden = profileFields.disabled = false;
+    profileStatus.textContent = Object.values(loadedAutofillProfile).some(Boolean)
+      ? 'Loaded locally. Your saved details are ready to edit.'
+      : 'Loaded locally. Your profile is empty; add the details you want available for autofill.';
+    if (profileSummaryState) profileSummaryState.textContent = 'Loaded locally';
+  } catch {
+    if (version !== profileVersion || !profileIsOpen()) return;
+    profileRetry.hidden = false;
+    profileStatus.textContent = 'Error loading your profile. Retry before editing.';
+    if (profileSummaryState) profileSummaryState.textContent = 'Error';
   }
 }
 
-if (document.getElementById('btn-autofill-save')) {
-  document.getElementById('btn-autofill-save').addEventListener('click', async () => {
-    const btn = document.getElementById('btn-autofill-save');
-    if (btn) btn.disabled = true;
+profilePanel.addEventListener('toggle', loadAutofillProfile);
+profileRetry.addEventListener('click', loadAutofillProfile);
+profileUnlock.addEventListener('click', () => document.getElementById('btn-vault-toggle').click());
+profileFields.addEventListener('input', event => {
+  event.target.removeAttribute('aria-invalid');
+  profileSave.disabled = !changedProfileFields().length;
+  profileStatus.textContent = profileSave.disabled ? 'No pending changes.' : 'Unsaved changes.';
+});
 
-    const changed = AUTOFILL_PROFILE_FIELDS.filter(([field, id]) => {
-      const el = document.getElementById(id);
-      return el && el.value.trim() !== (loadedAutofillProfile[field] || '');
-    });
-
-    if (changed.length === 0) {
-      showToast('No changes to save');
-      if (btn) btn.disabled = false;
-      return;
-    }
-
-    let failures = 0;
-    for (const [field, id] of changed) {
-      const el = document.getElementById(id);
-      const value = el ? el.value.trim() : '';
-      try {
-        const res = await fetch('/api/autofill-profile/learn', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ field, value })
-        });
-        const data = await res.json();
-        if (!res.ok || data.updated === false) failures++;
-        else loadedAutofillProfile[field] = value;
-      } catch (err) {
-        failures++;
+profileSave.addEventListener('click', async () => {
+  if (!profileIsOpen() || profileFields.disabled || profileSave.disabled) return;
+  const version = profileVersion;
+  profileFields.disabled = profileSave.disabled = true;
+  profileStatus.textContent = 'Saving your profile…';
+  let rejected = 0;
+  let unavailable = false;
+  for (const [field, id] of changedProfileFields()) {
+    if (version !== profileVersion || !profileIsOpen()) return;
+    const input = document.getElementById(id);
+    const value = input.value.trim();
+    try {
+      const response = await fetch('/api/autofill-profile/learn', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ field, value })
+      });
+      if (!response.ok) throw Error();
+      const result = await response.json();
+      if (version !== profileVersion || !profileIsOpen()) return;
+      if (result.updated === true) {
+        loadedAutofillProfile[field] = value;
+        input.removeAttribute('aria-invalid');
+      } else {
+        input.setAttribute('aria-invalid', 'true');
+        rejected++;
       }
+    } catch {
+      unavailable = true;
+      break;
     }
+  }
+  if (version !== profileVersion || !profileIsOpen()) return;
+  profileFields.disabled = false;
+  profileSave.disabled = !changedProfileFields().length;
+  if (unavailable) { profileStatus.textContent = 'Error saving your profile. Retry to save the remaining changes.'; if (profileSummaryState) profileSummaryState.textContent = 'Error'; }
+  else if (rejected) profileStatus.textContent = 'Check the highlighted fields. Enter a valid value and save again.';
+  else { profileStatus.textContent = 'Profile saved on this device. Saved locally.'; if (profileSummaryState) profileSummaryState.textContent = 'Saved locally'; }
+});
 
-    if (failures === 0) {
-      showToast('Autofill profile saved');
-    } else {
-      showToast(`Saved, but ${failures} field${failures > 1 ? 's were' : ' was'} rejected (too short or placeholder-like)`);
-    }
-
-    if (btn) btn.disabled = false;
-  });
-}
+document.getElementById('btn-empty-add-memory')?.addEventListener('click', () => document.getElementById('btn-new-memory')?.click());
 
 // Final execution trigger to mount UI
 syncView();
@@ -2088,14 +2499,18 @@ async function readPrivacySettings() {
   catch (_) { return {}; }
 }
 const privacyControls = document.getElementById('privacy-controls');
+document.querySelectorAll('a[href="#privacy-controls"]').forEach(link => {
+  link.addEventListener('click', () => { privacyControls.open = true; });
+});
 const privacyWarnings = {
   gmailEnabled: 'RaSh sends authorization tokens and inbox requests to Google Gmail to read your messages.',
   gmailSaveEnabled: 'RaSh stores subjects, senders, message IDs and bodies in the unencrypted local memory database, where local searches can use them.',
   digestEnabled: 'RaSh sends your memory-derived weekly summary and recipient address through Gmail SMTP to the configured recipient.',
-  voiceEnabled: 'Your microphone audio may be sent to your browser speech provider (Google in Chrome) for speech recognition while listening.'
+  voiceEnabled: 'Your microphone recording is transcribed by local Whisper on this computer. No cloud speech service is used. A local Whisper runtime and model must be available.',
+  webSearchEnabled: 'RaSh sends your web-search question to an external search provider. Results are labeled as web results and are not saved to RaSh memory.'
 };
 if (privacyControls) {
-  for (const [key, label] of Object.entries({gmailEnabled:'Gmail reading',gmailSaveEnabled:'Save Gmail to memory',digestEnabled:'Email digest',voiceEnabled:'Voice'})) {
+  for (const [key, label] of Object.entries({gmailEnabled:'Gmail reading',gmailSaveEnabled:'Save Gmail to memory',digestEnabled:'Email digest',voiceEnabled:'Voice',webSearchEnabled:'Web search'})) {
     const row=document.createElement('label'), box=document.createElement('input');
     box.type='checkbox'; box.dataset.privacy=key; box.disabled=true;
     row.style.cssText='display:block;margin:12px 0;cursor:pointer';
@@ -2118,7 +2533,56 @@ async function refreshPrivacyControls() {
     box.checked=settings[box.dataset.privacy]===true;
     box.disabled=settings.privacyVersion!==1 || (box.dataset.privacy==='gmailSaveEnabled' && !settings.gmailEnabled);
   });
-  if(!settings.voiceEnabled && recognition && isListening)recognition.abort();
+  if(!settings.voiceEnabled && recognition && (isListening||recognition.processing))recognition.abort();
 }
 refreshPrivacyControls();
 setInterval(refreshPrivacyControls,1000);
+
+// Local-only provider selection. Keys are never rendered back into the page or logged.
+const llmProvidersEl = document.getElementById('llm-providers');
+const llmKeyEl = document.getElementById('llm-api-key');
+const llmStatusEl = document.getElementById('llm-status');
+let llmConfig = null;
+async function loadLlmSettings() {
+  if (!llmProvidersEl) return;
+  const res = await fetch('/api/llm/config'); llmConfig = await res.json();
+  llmProvidersEl.innerHTML = llmConfig.providers.map(p => `<label style="display:block;margin:8px 0"><input type="radio" name="llm-provider" value="${p.id}" ${p.id === llmConfig.provider ? 'checked' : ''}> ${p.label} <small>(${p.model}${p.configured ? '' : ', not configured'})</small></label>`).join('');
+  llmProvidersEl.querySelectorAll('input').forEach(r => r.addEventListener('change', () => { llmKeyEl.value = ''; llmKeyEl.disabled = r.value === 'ollama'; }));
+  llmKeyEl.disabled = llmConfig.provider === 'ollama';
+}
+function selectedLlmProvider() { return llmProvidersEl?.querySelector('input:checked')?.value || 'ollama'; }
+document.getElementById('llm-key-toggle')?.addEventListener('click', () => { llmKeyEl.type = llmKeyEl.type === 'password' ? 'text' : 'password'; document.getElementById('llm-key-toggle').textContent = llmKeyEl.type === 'password' ? 'Show' : 'Hide'; });
+document.getElementById('llm-test')?.addEventListener('click', async () => {
+  const b = document.getElementById('llm-test'); b.disabled = true; llmStatusEl.textContent = 'Testing…';
+  try { const r = await fetch('/api/llm/test', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ provider:selectedLlmProvider(), apiKey:llmKeyEl.value }) }); const d = await r.json(); llmStatusEl.textContent = d.ok ? '● Connected' : `● ${d.error}`; llmStatusEl.style.color = d.ok ? '#22c55e' : '#ef4444'; } catch (_) { llmStatusEl.textContent = '● Connection failed'; llmStatusEl.style.color = '#ef4444'; } b.disabled = false;
+});
+document.getElementById('llm-save')?.addEventListener('click', async () => {
+  const r = await fetch('/api/llm/config', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ provider:selectedLlmProvider(), apiKey:llmKeyEl.value }) });
+  if (r.ok) { llmStatusEl.textContent = '● Saved locally'; llmStatusEl.style.color = '#22c55e'; loadLlmSettings(); } else { llmStatusEl.textContent = '● Could not save'; llmStatusEl.style.color = '#ef4444'; }
+});
+loadLlmSettings();
+
+// Positive consent for local PDF discovery, separate from website capture choices.
+const pdfPrivacyPanel = document.getElementById('privacy-controls');
+if (pdfPrivacyPanel) {
+  const section = document.createElement('section');
+  const title = document.createElement('h3'); title.textContent = 'Approved PDF folders';
+  const help = document.createElement('p'); help.textContent = 'Enter one absolute folder path per line. RaSh reads PDFs only in these folders or files you explicitly upload. Excluded folders stay blocked.';
+  const label = document.createElement('label'); label.textContent = 'Folder paths';
+  const input = document.createElement('textarea'); input.id = 'pdf-approved-folders'; input.rows = 3;
+  label.htmlFor = input.id;
+  const save = document.createElement('button'); save.type = 'button'; save.textContent = 'Save PDF folders';
+  const status = document.createElement('p'); status.setAttribute('role', 'status');
+  section.append(title, help, label, input, save, status); pdfPrivacyPanel.appendChild(section);
+  fetch('/api/digest/settings').then(r => r.json()).then(settings => { input.value = (settings.approvedFolders || []).join('\n'); }).catch(() => { status.textContent = 'Folder settings unavailable.'; });
+  save.addEventListener('click', async () => {
+    save.disabled = true;
+    try {
+      const response = await fetch('/api/digest/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvedFolders: input.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean) }) });
+      if (!response.ok) throw Error('Use absolute folder paths, one per line.');
+      status.textContent = 'Saved. PDF indexing is running locally; try your search shortly.';
+    } catch (error) { status.textContent = error.message; }
+    finally { save.disabled = false; }
+  });
+}

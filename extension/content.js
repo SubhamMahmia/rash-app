@@ -17,7 +17,7 @@
   console.log("[RaSh] content script loaded (routing v2: gmail + file recall + page/memory)");
 
   const MAX_CHARS = 8000;
-  const MIN_CHARS = 80;
+const MIN_CHARS = 80;
   const CHAT_KEY = "rashChatHistory"; // shared conversation in chrome.storage.local (see background.js)
 
   // ---------- Privacy: private sites and sensitive numbers ----------
@@ -35,6 +35,13 @@
       .replace(/\b(?:\d[ -]?){12,18}\d\b/g, "[removed]")
       .replace(/\b(otp|code|pin|passcode)\b([^\d\n]{0,25})\d{4,8}\b/gi, "$1$2[removed]")
       .replace(/\b\d{4,8}\b(?=[^\d\n]{0,25}\b(?:otp|code|pin|passcode)\b)/gi, "[removed]");
+  }
+
+  function safeCaptureUrl(value) {
+    try {
+      const url = new URL(value);
+      return url.origin + url.pathname;
+    } catch (_) { return "[page URL unavailable]"; }
   }
 
   let enabled = false;
@@ -123,8 +130,11 @@
     "</g>" +
     "</svg>";
 
+  const SUNNY_SPRITE_URL = (() => { try { return chrome.runtime.getURL("assets/RaSh-Sunny-standing-sheet.png"); } catch (_) { return ""; } })();
+  const SUNNY_DESK_URL = (() => { try { return chrome.runtime.getURL("assets/RaSh-Sunny-sprite-sheet.png"); } catch (_) { return ""; } })();
+
   const MASCOT_LABELS = {
-    idle: "RaSh", greet: "RaSh", hello: "RaSh", smile: "RaSh", listening: "RaSh, listening",
+    files: "RaSh, searching files", reading: "RaSh, reading", saving: "RaSh, saving locally", clarification: "RaSh needs clarification", error: "RaSh, error", cancelled: "RaSh, cancelled", idle: "RaSh", greet: "RaSh", hello: "RaSh", smile: "RaSh", listening: "RaSh, listening",
     thinking: "RaSh, searching", talking: "RaSh, answering", happy: "RaSh, found an answer",
     notfound: "RaSh, nothing found", offline: "RaSh, AI engine not responding", nod: "RaSh saved this page", paused: "RaSh is paused"
   };
@@ -145,6 +155,12 @@
     const react = document.createElement("span"); // the side tab's hover lift
     react.className = "rj";
     react.innerHTML = MARK_SVG; // fixed markup, no page or user text
+    if (SUNNY_SPRITE_URL) {
+      const sunny = document.createElement("span");
+      sunny.className = "sunny-sprite";
+      sunny.style.backgroundImage = `url("${SUNNY_SPRITE_URL}")`;
+      react.appendChild(sunny);
+    }
     float.appendChild(react);
     w.appendChild(float);
     setMascot(w, state || "idle");
@@ -161,23 +177,23 @@
     [...w.classList].filter((c) => c.startsWith("is-") || c.startsWith("fx-")).forEach((c) => w.classList.remove(c));
     if (replay && w.isConnected) void w.getBoundingClientRect(); // lets a one-shot animation play again
     w.classList.add("is-" + state);
+    // Animation is silent. Speech belongs to an actual reply, not to every pose change.
     if (w.getAttribute("role") === "img") w.setAttribute("aria-label", MASCOT_LABELS[state] || "RaSh");
     if (MASCOT_ONE_SHOT[state]) w._rmTimer = setTimeout(() => setMascot(w, w._rmRest ? w._rmRest() : "idle"), MASCOT_ONE_SHOT[state]);
   }
 
-  // ---------- Theme: one dark graphite set of CSS variables on the shadow host, navy accent ----------
-  // Contrast checked: text 4.5:1, icons, borders and switches 3:1. True navy (#1E3A8A) is used for filled
-  // surfaces; the same hue, lifted (#4C6BDF), for line art and controls so they stay visible on the dark panel.
+  // ---------- Theme: monochrome black/white set of CSS variables on the shadow host ----------
+  // Contrast checked: primary text and controls remain high-contrast while secondary text and borders stay subdued.
   const THEME_CSS = `
       :host {
         color-scheme: dark;
-        --rs-bg: #121418; --rs-surface: #1A1D23; --rs-surface2: #232731; --rs-input: #1A1D23;
-        --rs-text: #ECEEF2; --rs-text2: #A6ADBB;
-        --rs-accent: #4C6BDF; --rs-accent-text: #A9BDFF; --rs-accent-soft: #1E3A8A; --rs-cite: #ECEEF2; --rs-on-accent: #FFFFFF;
-        --rs-line: #6E7587; --rs-dot-off: #6E7587;
-        --rs-tab: #1A1D23; --rs-tab-ring: #4C6BDF; --rs-tab-text: #ECEEF2;
-        --rs-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 16px 42px rgba(0, 0, 0, 0.55);
-        --rs-tab-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+        --rs-bg: #080d15; --rs-surface: #0d1726; --rs-surface2: #16263b; --rs-input: #090f19;
+        --rs-text: #F7F7F5; --rs-text2: #A4A4A4;
+        --rs-accent: #a8ceff; --rs-accent-text: #c2ddff; --rs-accent-soft: #203551; --rs-cite: #c2ddff; --rs-on-accent: #091321;
+        --rs-line: #3A3A3E; --rs-dot-off: #707070;
+        --rs-tab: #141416; --rs-tab-ring: #D8D8D8; --rs-tab-text: #F7F7F5;
+        --rs-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 18px 50px rgba(0, 0, 0, 0.62);
+        --rs-tab-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
       }
   `;
   const FONT_STACK = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -204,21 +220,21 @@ ${THEME_CSS}
         outline: 2px solid var(--rs-accent); outline-offset: 2px;
       }
 
-      /* ---- Panel: one soft two-layer shadow lifts it off busy pages (no hairline borders anywhere) ---- */
+      /* ---- Panel: restrained border and layered shadow create premium depth without gloss ---- */
       .panel {
         display: none; flex-direction: column;
-        width: 360px; max-width: calc(100vw - 24px); max-height: min(560px, 80vh);
+        width: min(440px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: min(680px, 86vh);
         margin-right: 12px;
         background: var(--rs-bg); color: var(--rs-text);
-        border-radius: 18px; overflow: hidden;
+        border: 1px solid #303034; border-radius: 16px; overflow: hidden;
         box-shadow: var(--rs-shadow);
         transform-origin: right center;
       }
-      .panel.show { display: flex; animation: enter 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+      .panel.show { display: flex; animation: enter 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
       @keyframes enter { from { opacity: 0; transform: translateX(8px) scale(0.97); } to { opacity: 1; transform: none; } }
 
       /* gap 8 and the icon buttons a little closer, so "Saving pages" stays on one line */
-      .head { display: flex; align-items: center; gap: 8px; padding: 14px 10px 10px 14px; }
+      .head { display: flex; align-items: center; gap: 8px; padding: 14px 10px 10px 14px; flex: none; background: linear-gradient(180deg, rgba(22,38,59,0.42), transparent); border-bottom: 1px solid rgba(58,58,62,0.55); }
       .head .x:not([hidden]) + .x { margin-left: -4px; }
       .logo { width: 34px; height: 34px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
       .titles { flex: 1; min-width: 0; }
@@ -226,7 +242,8 @@ ${THEME_CSS}
       .sub { font-size: 12px; color: var(--rs-text2); display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
       .sub span:last-child { overflow: hidden; text-overflow: ellipsis; }
       .dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--rs-dot-off); }
-      .dot.on { background: var(--rs-accent); }
+      .dot.on { background: var(--rs-accent); animation: save-pulse 1.8s ease-in-out infinite; }
+      @keyframes save-pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--rs-accent) 22%, transparent); } }
       .onoff { flex-shrink: 0; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--rs-text2); }
       .onoff.on { color: var(--rs-accent-text); }
 
@@ -263,7 +280,7 @@ ${THEME_CSS}
 
       /* ---- Conversation ---- */
       /* The bottom padding is the dog's spot: scrolled to the newest message, nothing sits under it */
-      .chat { flex: 1; min-height: 160px; overflow-y: auto; padding: 16px 16px 64px; display: flex; flex-direction: column; gap: 12px; }
+      .chat { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 16px 64px; display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; }
       /* Thin rounded scrollbar; overflow:auto means it only appears when there is something to scroll */
       .chat::-webkit-scrollbar { width: 10px; }
       .chat::-webkit-scrollbar-track { background: transparent; }
@@ -279,7 +296,7 @@ ${THEME_CSS}
       .chips { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
       .chip {
         all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; width: 100%;
-        padding: 8px 12px 8px 8px; border-radius: 12px; text-align: left;
+        padding: 9px 12px 9px 8px; border-radius: 10px; text-align: left;
         background: var(--rs-surface2); color: var(--rs-text); font-size: 13px;
         animation: rise 0.32s ease both;
       }
@@ -305,12 +322,16 @@ ${THEME_CSS}
         align-self: flex-end; max-width: 85%; padding: 8px 12px; word-break: break-word;
         background: var(--rs-accent-soft); color: var(--rs-text); border-radius: 14px 14px 4px 14px;
       }
-      .card { align-self: stretch; padding: 16px 14px 12px; border-radius: 14px; position: relative; background: var(--rs-surface); color: var(--rs-text); }
+      .card { align-self: stretch; padding: 16px 14px 12px; border: 1px solid #29292D; border-radius: 11px; position: relative; background: var(--rs-surface); color: var(--rs-text); }
+      .card, .me { animation: bubble-in 0.15s ease both; }
+      @keyframes bubble-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
       /* The newest answer's avatar sits on the card's top edge, in a ring of the panel colour */
       .card > .peek {
         position: absolute; top: -13px; left: 10px; width: 30px; height: 30px; border-radius: 50%;
         display: flex; align-items: center; justify-content: center; background: var(--rs-bg);
       }
+      /* Sunny belongs to the edge companion. Answer cards stay clean and content-focused. */
+      .card > .peek { display: none !important; }
       .card.muted { color: var(--rs-text2); }
       .card.error { color: var(--rs-text); box-shadow: inset 3px 0 0 var(--rs-accent); }
       .label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--rs-text2); margin-bottom: 6px; }
@@ -352,7 +373,7 @@ ${THEME_CSS}
       .card.calm { color: var(--rs-text); }
       .tip { margin-top: 6px; font-size: 12px; color: var(--rs-text2); }
 
-      .file { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; margin-top: 8px; border-radius: 12px; background: var(--rs-surface2); }
+      .file { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; margin-top: 8px; border: 1px solid #303034; border-radius: 10px; background: var(--rs-surface2); }
       .frow1 { display: flex; gap: 10px; align-items: center; }
       .ficon {
         width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
@@ -368,6 +389,7 @@ ${THEME_CSS}
       .btn:hover { transform: translateY(-1px); }
       .btn.ghost { background: transparent; color: var(--rs-text); box-shadow: inset 0 0 0 1px var(--rs-line); }
       .btn.ghost:hover { background: var(--rs-surface2); transform: none; }
+      .btn:disabled { cursor: wait; opacity: 0.58; transform: none; }
 
       /* ---- Searching: the pulsing mark, a small prop for what RaSh is looking through, and one honest line ---- */
       .thinkrow { align-self: flex-start; display: flex; align-items: center; gap: 8px; }
@@ -376,6 +398,8 @@ ${THEME_CSS}
         background: var(--rs-surface); color: var(--rs-text2); font-size: 12.5px;
       }
       .thinkbub:empty { display: none; }
+      .thinkbub::after { content: "···"; letter-spacing: 2px; animation: typing 0.9s ease-in-out infinite; }
+      @keyframes typing { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
       .prop { width: 20px; height: 20px; flex-shrink: 0; color: var(--rs-accent); overflow: visible; }
       .pr-paper { animation: pr-bob 1.4s ease-in-out infinite; }
       .pr-tri { transform-box: fill-box; transform-origin: center; animation: pr-pulse 1.2s ease-in-out infinite; }
@@ -393,7 +417,7 @@ ${THEME_CSS}
       @keyframes pr-orbit { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(1.5px, -1.5px); } 50% { transform: translate(0, -3px); } 75% { transform: translate(-1.5px, -1.5px); } }
 
       /* ---- Input ---- */
-      .foot { display: flex; gap: 8px; padding: 10px 12px 12px; }
+      .foot { display: flex; gap: 8px; padding: 10px 12px 12px; flex: none; background: linear-gradient(0deg, rgba(22,38,59,0.42), transparent); border-top: 1px solid rgba(58,58,62,0.55); }
       input[type="text"] {
         flex: 1; min-width: 0; height: 38px; padding: 0 12px; border-radius: 12px; outline: none;
         border: 1px solid var(--rs-line); background: var(--rs-input); color: var(--rs-text); font-size: 13px; font-family: inherit;
@@ -419,7 +443,7 @@ ${THEME_CSS}
       /* ---- Status pill ---- */
       .status {
         display: none; position: absolute; right: 12px; bottom: calc(100% + 10px);
-        font-size: 12px; color: var(--rs-text); white-space: nowrap; background: var(--rs-surface);
+        max-width: min(360px, calc(100vw - 32px)); font-size: 12px; color: var(--rs-text); white-space: normal; overflow-wrap: anywhere; background: var(--rs-surface);
         box-shadow: var(--rs-tab-shadow), inset 0 0 0 1.5px var(--rs-tab-ring); padding: 6px 12px; border-radius: 999px;
       }
 
@@ -446,10 +470,80 @@ ${THEME_CSS}
       .dock .state { width: 6px; height: 6px; border-radius: 50%; background: var(--rs-accent); opacity: 0; transition: opacity 0.2s ease; }
       /* While the panel is open the tab tucks away off the edge, so it never sits beside the panel like a second widget */
       .panel.show ~ .dock {
-        position: absolute; right: 0; top: 0; bottom: 0; margin: auto 0; height: max-content;
-        opacity: 0; transform: translateX(100%); pointer-events: none; visibility: hidden;
-        transition: transform 0.22s ease, opacity 0.22s ease, visibility 0s linear 0.22s;
+        position: relative; right: auto; top: auto; bottom: auto; margin: auto 0; height: max-content;
+        opacity: 1; transform: none; pointer-events: auto; visibility: visible;
+        transition: transform 0.22s ease, opacity 0.22s ease;
       }
+      /* The slim edge tab is the panel control; Sunny lives separately below. */
+      .dogbar { display: none !important; }
+      .dock .strip { width: 32px; padding: 7px 0 12px; border: 1.5px solid var(--rs-tab-ring); border-right: 0; border-radius: 16px 0 0 16px; }
+      .dock .face { width: 108px; height: 118px; align-items: center; justify-content: center; overflow: visible; }
+      .dock .face .rmw { width: 104px !important; height: 104px !important; }
+      .dock .face .sunny-sprite { inset: -16%; }
+      .dock .name { display: block; }
+      .dock .state { display: block; }
+      .dock .face .sunny-sprite { animation: sunny-edge-float 3.2s ease-in-out infinite; }
+      .dock .lbl { display: none; }
+      .hero { display: none !important; }
+      /* Slim floating pet mode: Sunny walks along the right edge and opens the normal panel when tapped. */
+      .wrap { top: 50%; right: 0; width: auto; height: auto; align-items: center; transform: translateY(-50%); pointer-events: none; }
+      .panel, .dock { pointer-events: auto; }
+      .panel.show { margin-right: 12px; }
+      .dock { position: relative; right: auto; top: auto; height: auto; transform: none; }
+      .panel.show ~ .dock { opacity: 1; visibility: visible; pointer-events: auto; transform: none; }
+      .dock .face { width: 22px; height: 22px; overflow: visible; }
+      .dock .face .rmw { width: 22px !important; height: 22px !important; }
+      .dock .face .sunny-sprite { inset: -14%; animation: sunny-walk 5.8s ease-in-out infinite; }
+      .dock:hover .face .sunny-sprite { animation-play-state: paused; }
+      .dock .face .sunny-sprite, .logo .sunny-sprite { display: none; }
+      .dock .face .mk, .logo .mk { opacity: 1; }
+      .sunny-pet {
+        position: fixed; right: 26px; bottom: 18px; width: 120px; height: 124px;
+        border: 0; padding: 0; background: transparent; cursor: pointer;
+        z-index: 2; pointer-events: auto; filter: drop-shadow(0 5px 8px rgba(0,0,0,.35));
+        transition: transform .25s ease; touch-action: none;
+      }
+      .sunny-pet:hover { transform: translateY(-4px); }
+      .sunny-pet .rmw { width: 112px !important; height: 112px !important; }
+      .sunny-pet .rmw .mk { display: none; }
+      .sunny-pet .rmw .sunny-sprite { inset: 0; }
+      .sunny-pet.is-panel-open { right: min(466px, calc(100vw - 128px)); }
+      .sunny-pet.is-dragging { transition: none; }
+      .sunny-pet.is-obscured { visibility: hidden; pointer-events: none; }
+      .sunny-pet .speech {
+        display: none; position: absolute; right: 78px; bottom: 76px;
+        width: max-content; max-width: min(220px, calc(100vw - 130px));
+        padding: 8px 11px; border-radius: 12px; background: #101c2c;
+        border: 1px solid #5c779d; color: #f7f7f5; font: 13px/1.35 ${FONT_STACK};
+        box-shadow: 0 5px 16px rgba(0,0,0,.3); white-space: normal;
+      }
+      .sunny-pet.speaking .speech { display: block; }
+      .sunny-pet.is-greeting .rmw { animation: sunny-greet .75s ease-in-out 2; }
+      .sunny-pet .rmw.is-walk { animation: sunny-patrol 1.4s ease-in-out 1; }
+      .sunny-pet .rmw.is-look { animation: sunny-look 2.2s ease-in-out 1; }
+      .sunny-pet.is-panel-open .rmw.is-idle .sunny-sprite,
+      .sunny-pet.is-panel-open .rmw.is-paused .sunny-sprite { background-position: 80% 50%; }
+      .sunny-pet.is-panel-open .rmw.is-look .sunny-sprite,
+      .sunny-pet.is-panel-open .rmw.is-thinking .sunny-sprite,
+      .sunny-pet.is-panel-open .rmw.is-talking .sunny-sprite { background-position: 40% 50%; }
+      .sunny-pet.is-panel-open .rmw.is-happy .sunny-sprite,
+      .sunny-pet.is-panel-open .rmw.is-smile .sunny-sprite { background-position: 60% 50%; }
+      @keyframes sunny-patrol { 0%,100% { transform: translateX(0) translateY(0); } 25% { transform: translateX(-7px) translateY(-3px); } 65% { transform: translateX(7px) translateY(-2px); } }
+      @keyframes sunny-look { 0%,100% { transform: rotate(0); } 40% { transform: rotate(-3deg); } 70% { transform: rotate(2deg); } }
+      .sunny-pet.still .rmw, .sunny-pet.still .rmw * { animation: none !important; transition: none !important; }
+      .sunny-pet.still, .sunny-pet.still:hover { transform:none;transition:none; }
+      @media (max-width: 600px) {
+        .sunny-pet { right: 18px; bottom: 14px; width: 84px; height: 88px; }
+        .sunny-pet .rmw { width: 80px !important; height: 80px !important; }
+        .sunny-pet.is-panel-open { right: 18px; bottom: 72px; }
+      }
+      @keyframes sunny-walk {
+        0%, 100% { transform: translate(0, 2px) rotate(-2deg); }
+        20% { transform: translate(-8px, -5px) rotate(2deg); }
+        45% { transform: translate(3px, -12px) rotate(-1deg); }
+        70% { transform: translate(-5px, -4px) rotate(2deg); }
+      }
+      @keyframes sunny-edge-float { 0%, 100% { transform: translateY(1px) rotate(-1deg); } 50% { transform: translateY(-4px) rotate(1deg); } }
 
       /* ---- "RaSh is watching" pulse (only while ON) and save toast ---- */
       .dock .state.on { opacity: 1; animation: watch 2.6s ease-in-out infinite; }
@@ -472,6 +566,12 @@ ${THEME_CSS}
       }
       .consent .ctext { margin-bottom: 12px; }
       .consent .crow { display: flex; flex-wrap: wrap; gap: 8px; }
+      .consent.tracking-consent { width: 360px; padding: 18px; border: 1px solid var(--rs-tab-ring); }
+      .tracking-consent .ctext { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+      .tracking-consent .fpath { color: var(--rs-text2); font-size: 12px; margin-bottom: 14px; }
+      .tracking-consent .crow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .tracking-consent .crow button { min-height: 38px; white-space: normal; }
+      .tracking-consent .crow button:last-child { grid-column: 1 / -1; }
 
       /* ---- "Hey RaSh" wake-phrase row ---- */
       .wakerow {
@@ -486,6 +586,25 @@ ${THEME_CSS}
       .rmw > .rm, .rmw .rj { position: absolute; inset: 0; display: block; }
       .rmw .rj { transition: transform 0.2s ease; }
       .rmw .mk { width: 100%; height: 100%; display: block; overflow: visible; }
+      .rmw .sunny-sprite {
+        position: absolute; inset: -18%; display: block; pointer-events: none;
+         background-repeat: no-repeat; background-size: 600% auto; background-position: 100% 50%;
+        image-rendering: pixelated; filter: drop-shadow(0 3px 8px rgba(70, 112, 190, .24));
+      }
+      .rmw .sunny-sprite { opacity: .98; }
+      .rmw .mk { opacity: 0; }
+      .rmw.is-greet .sunny-sprite, .rmw.is-hello .sunny-sprite { background-position: 0% 50%; animation: sunny-greet .75s ease-in-out; }
+      .rmw.is-files .sunny-sprite, .rmw.is-reading .sunny-sprite, .rmw.is-saving .sunny-sprite, .rmw.is-walk .sunny-sprite { background-position: 20% 50%; animation: sunny-search 1.15s ease-in-out infinite; }
+      .rmw.is-look .sunny-sprite { background-position: 40% 50%; }
+      .rmw.is-thinking .sunny-sprite, .rmw.is-talking .sunny-sprite { background-position: 60% 50%; animation: sunny-think 1.7s ease-in-out infinite; }
+      .rmw.is-happy .sunny-sprite, .rmw.is-smile .sunny-sprite, .rmw.is-nod .sunny-sprite { background-position: 80% 50%; animation: sunny-found .8s ease-out; }
+      .rmw.is-idle .sunny-sprite, .rmw.is-listening .sunny-sprite, .rmw.is-paused .sunny-sprite { background-position: 100% 50%; animation: sunny-blink 4.8s ease-in-out infinite; }
+      .rmw.is-notfound .sunny-sprite, .rmw.is-error .sunny-sprite, .rmw.is-cancelled .sunny-sprite { background-position: 60% 50%; filter: grayscale(.2) drop-shadow(0 3px 8px rgba(70, 112, 190, .18)); }
+      @keyframes sunny-greet { 0%, 100% { transform: translateY(0); } 35% { transform: translateY(-3px) rotate(-2deg); } 70% { transform: translateY(0) rotate(2deg); } }
+      @keyframes sunny-search { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-2px); } }
+      @keyframes sunny-think { 0%, 100% { transform: rotate(-1deg); } 50% { transform: rotate(2deg) translateY(-1px); } }
+      @keyframes sunny-found { 0% { transform: scale(.92); } 55% { transform: scale(1.08) rotate(-2deg); } 100% { transform: scale(1); } }
+      @keyframes sunny-blink { 0%, 92%, 100% { transform: none; } 95% { transform: scaleY(.96); } }
       .rmw .mk-halo { fill: var(--rs-accent); opacity: 0; transform-box: fill-box; transform-origin: center; }
       .rmw .mk-core { transform-box: fill-box; transform-origin: center; }
       /* Searching: a slow, gentle pulse */
@@ -498,6 +617,10 @@ ${THEME_CSS}
       .rmw.is-happy .mk-core, .rmw.is-smile .mk-core, .rmw.is-nod .mk-core { animation: mk-pop 0.7s ease-out; }
       /* Nothing found, AI engine or server down, RaSh OFF: dim and still */
       .rmw.is-notfound > .rm, .rmw.is-offline > .rm { opacity: 0.5; }
+      .rmw.is-error > .rm, .rmw.is-cancelled > .rm { opacity: 0.62; }
+      .rmw.is-reading .mk-halo, .rmw.is-files .mk-halo, .rmw.is-saving .mk-halo { opacity: 0.3; animation: mk-pulse 1.4s ease-in-out infinite; }
+      .rmw.is-saving .mk-core { animation: mk-pop 1s ease-in-out infinite; }
+      .rmw.is-clarification .mk-halo { opacity: 0.25; animation: mk-pulse 1.8s ease-in-out infinite; }
       .rmw.is-paused > .rm { opacity: 0.4; }
       @keyframes mk-pulse { 0%, 100% { opacity: 0; transform: scale(0.85); } 50% { opacity: 0.3; transform: scale(1); } }
       @keyframes mk-core { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.3); } }
@@ -516,15 +639,15 @@ ${THEME_CSS}
         pointer-events: none; line-height: 0;
       }
       .dog .dg { width: 100%; height: 100%; display: block; overflow: visible; }
-      .dog .dg-fur { fill: #3553C7; }
+      .dog .dg-fur { fill: #D8D8D8; }
       .dog .dg-dark { fill: var(--rs-accent-soft); }
       .dog .dg-light { fill: var(--rs-accent-text); }
-      .dog .dg-ink { fill: #0B1020; }
+      .dog .dg-ink { fill: #111113; }
       .dog .dg-shine { fill: #FFFFFF; }
       .dog .dg-shadow { fill: #000000; opacity: 0.35; }
-      .dog .dg-tailfur { fill: none; stroke: #3553C7; stroke-width: 4.4; stroke-linecap: round; }
+      .dog .dg-tailfur { fill: none; stroke: #D8D8D8; stroke-width: 4.4; stroke-linecap: round; }
       .dog .dg-collar { fill: none; stroke: var(--rs-accent-soft); stroke-width: 2.4; stroke-linecap: round; }
-      .dog .dg-mouth { fill: none; stroke: #0B1020; stroke-width: 1; stroke-linecap: round; }
+      .dog .dg-mouth { fill: none; stroke: #111113; stroke-width: 1; stroke-linecap: round; }
       .dog .dg-dog, .dog .dg-tail, .dog .dg-head, .dog .dg-ear, .dog .dg-eye, .dog .dg-shadow { transform-box: view-box; }
       .dog .dg-shadow { transform-origin: 32px 60px; }
       .dog .dg-tail { transform-origin: 44px 48.5px; animation: dg-wag 0.8s ease-in-out infinite alternate; }
@@ -562,6 +685,19 @@ ${THEME_CSS}
         .rmw.is-happy .mk-halo, .rmw.is-smile .mk-halo, .rmw.is-nod .mk-halo { opacity: 0.35; }
         .dog.is-happy .dg-tail { transform: rotate(-12deg); } /* the tail held up instead of wagging */
       }
+      @media (max-height: 640px) {
+        .panel { max-height: calc(100vh - 18px); }
+        .chat { padding-top: 10px; padding-bottom: 48px; }
+        .head { padding-top: 9px; padding-bottom: 7px; }
+        .foot { padding-top: 7px; padding-bottom: 8px; }
+      }
+      @media (max-width: 480px) {
+        .panel { width: calc(100vw - 12px); max-width: calc(100vw - 12px); margin-right: 6px; border-radius: 14px; }
+        .head { padding-left: 10px; padding-right: 7px; gap: 6px; }
+        .chat { padding-left: 11px; padding-right: 11px; }
+        .foot { padding-left: 8px; padding-right: 8px; }
+        .onoff { display: none; }
+      }
     </style>
     <div class="wrap" id="wrap">
       <div class="status" id="status"></div>
@@ -583,7 +719,7 @@ ${THEME_CSS}
           <button id="wakeToggle" class="switch" role="switch" aria-checked="false" title="Listen for 'Hey RaSh, turn on' / 'turn off'"></button>
         </div>
         <div class="chat" id="answer"></div>
-        <div class="dogbar" aria-hidden="true"><span class="dog is-idle" id="dog">${DOG_SVG}</span></div>
+        <span id="dog" hidden aria-hidden="true"></span>
         <div class="attach-row" id="attachRow" hidden></div>
         <div class="foot">
           <input id="q" type="text" placeholder="Ask about anything you've read..."
@@ -600,6 +736,7 @@ ${THEME_CSS}
         <span class="lbl" aria-hidden="true">Ask RaSh</span>
       </button>
     </div>
+    <button id="sunnyPet" class="sunny-pet" type="button" aria-label="Open RaSh chat"><span class="speech" aria-live="polite"></span></button>
   `;
   const wrap = shadow.getElementById("wrap");
   const panel = shadow.getElementById("panel");
@@ -624,6 +761,117 @@ ${THEME_CSS}
   const onoffEl = shadow.getElementById("onoff");
   const headerMascot = mascotNode(34, "idle");
   shadow.getElementById("logo").appendChild(headerMascot);
+  const sunnyPet = shadow.getElementById("sunnyPet");
+  const sunnyPetMascot = mascotNode(112, "idle", { decorative: true });
+  sunnyPet.appendChild(sunnyPetMascot);
+  const sunnySprite = sunnyPetMascot.querySelector(".sunny-sprite");
+  let sunnySpeechTimer = null;
+  let sunnyActivityUntil = 0;
+  let sunnyAmbientStep = 0;
+  let sunnyVoiceEnabled = true;
+  let lastSunnyReplyAt = 0;
+  let activeSunnyUtterance = null;
+  let sunnyUtteranceVersion = 0;
+  let lastSunnySpokenText = "";
+  const SUNNY_SPEECH_KEY = "rashSunnyReplyVoice";
+  try { chrome.storage.local.get(SUNNY_SPEECH_KEY, r => { if (r && r[SUNNY_SPEECH_KEY] === false) sunnyVoiceEnabled = false; }); } catch (_) {}
+  function sunnyReact(state) {
+    sunnyActivityUntil = Date.now() + (state === "files" || state === "reading" || state === "thinking" ? 8000 : 3000);
+    setMascot(sunnyPetMascot, state);
+  }
+  setInterval(() => {
+    if (!characterAnimated || document.hidden || Date.now() < sunnyActivityUntil || sunnyPet.classList.contains("speaking") || busy) return;
+    const states = panelOpen ? ["idle", "look", "idle"] : ["idle", "look", "idle", "walk", "idle", "look"];
+    setMascot(sunnyPetMascot, states[sunnyAmbientStep++ % states.length]);
+  }, 2800);
+  function syncSunnyScene() {
+    if (sunnySprite) sunnySprite.style.backgroundImage = `url("${panelOpen ? SUNNY_DESK_URL : SUNNY_SPRITE_URL}")`;
+    sunnyAmbientStep = 0;
+    setMascot(sunnyPetMascot, "idle");
+  }
+  function stopSunnyReply() {
+    if (!activeSunnyUtterance) return;
+    sunnyUtteranceVersion++;
+    activeSunnyUtterance = null;
+    try { window.speechSynthesis?.cancel(); } catch (_) {}
+  }
+  function speakSunnyText(raw, { greeting = false } = {}) {
+    if (!sunnyVoiceEnabled || !panelOpen || document.hidden || (!greeting && Date.now() - lastSunnyReplyAt < 12000)) return;
+    const words = String(raw || "").replace(/\[[0-9]+\]/g, "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+    if (!words || (!greeting && words === lastSunnySpokenText) || !window.speechSynthesis || !window.SpeechSynthesisUtterance || window.speechSynthesis.speaking) return;
+    const localVoices = window.speechSynthesis.getVoices().filter(v => v.localService === true);
+    if (!localVoices.length) return;
+    const hindi = /[\u0900-\u097F]/.test(words);
+    const voice = localVoices.find(v => (hindi ? /^hi[-_]/i : /^en[-_]/i).test(v.lang) && /natural|neural|premium/i.test(v.name))
+      || localVoices.find(v => (hindi ? /^hi[-_]/i : /^en[-_]/i).test(v.lang));
+    if (!voice) return;
+    const utterance = new SpeechSynthesisUtterance(words.slice(0, 280));
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    stopSunnyReply();
+    const utteranceVersion = ++sunnyUtteranceVersion;
+    activeSunnyUtterance = utterance;
+    lastSunnyReplyAt = Date.now();
+    lastSunnySpokenText = words;
+    sunnyReact("talking");
+    const finished = () => {
+      if (sunnyUtteranceVersion !== utteranceVersion) return;
+      activeSunnyUtterance = null;
+      if (panelOpen) sunnyReact("idle");
+    };
+    utterance.onend = finished;
+    utterance.onerror = finished;
+    try { window.speechSynthesis.speak(utterance); } catch (_) { finished(); }
+  }
+  function speakSunnyReply(items) {
+    if (Math.random() >= .75) return;
+    const last = Array.isArray(items) ? items.filter(x => x && x.role !== "user").pop() : null;
+    if (!last || (last.role !== "answer" && last.role !== "files")) return;
+    if (last.role === "files") return; // file cards already show the matches; no canned announcement
+    speakSunnyText(last.answer || last.text || "");
+  }
+  function sunnySay(message) {
+    const speech = sunnyPet.querySelector(".speech");
+    speech.textContent = message;
+    sunnyPet.classList.add("speaking", "is-greeting");
+    clearTimeout(sunnySpeechTimer);
+    sunnySpeechTimer = setTimeout(() => sunnyPet.classList.remove("speaking", "is-greeting"), 4300);
+  }
+  sunnyPet.addEventListener("click", () => { if (!panelOpen) openPanel(); else input.focus(); });
+  // Persist only viewport coordinates. Dragging never reads or captures page content.
+  let sunnyPosition = null, sunnyDrag = null, sunnyDragged = false;
+  function placeSunny() {
+    const size=sunnyPet.getBoundingClientRect(), width=size.width||120, height=size.height||124;
+    let x=sunnyPosition?.x ?? window.innerWidth-width-26, y=sunnyPosition?.y ?? window.innerHeight-height-18;
+    x=Math.max(8,Math.min(window.innerWidth-width-8,x));y=Math.max(8,Math.min(window.innerHeight-height-8,y));
+    const p=panelOpen?panel.getBoundingClientRect():null;
+    sunnyPet.classList.toggle('is-obscured',!!p&&p.left<width+24&&y<p.bottom&&y+height>p.top);
+    if(p&&x+width>p.left-12&&x<p.right&&y+height>p.top&&y<p.bottom)x=Math.max(8,p.left-width-12);
+    sunnyPet.style.left=x+'px';sunnyPet.style.top=y+'px';sunnyPet.style.right='auto';sunnyPet.style.bottom='auto';
+  }
+  try{chrome.storage.local.get('rashSunnyPosition',r=>{const p=r?.rashSunnyPosition;if(Number.isFinite(p?.x)&&Number.isFinite(p?.y))sunnyPosition=p;placeSunny();});}catch(_){placeSunny();}
+  sunnyPet.addEventListener('pointerdown',event=>{
+    if(event.button!==0)return;const p=sunnyPet.getBoundingClientRect();sunnyDragged=false;
+    sunnyDrag={id:event.pointerId,x:event.clientX,y:event.clientY,left:p.left,top:p.top};sunnyPet.setPointerCapture(event.pointerId);
+  });
+  sunnyPet.addEventListener('pointermove',event=>{
+    if(!sunnyDrag||sunnyDrag.id!==event.pointerId)return;
+    if(Math.hypot(event.clientX-sunnyDrag.x,event.clientY-sunnyDrag.y)>5)sunnyDragged=true;
+    if(!sunnyDragged)return;
+    sunnyPet.classList.add('is-dragging');sunnyPosition={x:sunnyDrag.left+event.clientX-sunnyDrag.x,y:sunnyDrag.top+event.clientY-sunnyDrag.y};placeSunny();
+  });
+  const endSunnyDrag=()=>{if(!sunnyDrag)return;sunnyDrag=null;sunnyPet.classList.remove('is-dragging');if(sunnyDragged)try{chrome.storage.local.set({rashSunnyPosition:sunnyPosition});}catch(_){}};
+  sunnyPet.addEventListener('pointerup',endSunnyDrag);sunnyPet.addEventListener('pointercancel',endSunnyDrag);
+  sunnyPet.addEventListener('click',event=>{if(sunnyDragged){event.stopImmediatePropagation();event.preventDefault();sunnyDragged=false;}},true);
+  sunnyPet.addEventListener('keydown',event=>{
+    if(!event.altKey||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
+    event.preventDefault();const p=sunnyPet.getBoundingClientRect();sunnyPosition={x:p.left+(event.key==='ArrowLeft'?-20:event.key==='ArrowRight'?20:0),y:p.top+(event.key==='ArrowUp'?-20:event.key==='ArrowDown'?20:0)};placeSunny();
+    try{chrome.storage.local.set({rashSunnyPosition:sunnyPosition});}catch(_){}
+  });
+  sunnyPet.title='Open RaSh. Drag to move, or use Alt + arrow keys.';
+  window.addEventListener('resize',()=>{placeSunny();positionTrackingConsent();});
 
   // ---------- The dog's state: idle (tail wag, blink, ear twitch), thinking (while searching), happy (a
   // faster wag for 2 s when an answer arrives), tilt (nothing found). One timeout back to idle, no loops.
@@ -683,6 +931,7 @@ ${THEME_CSS}
   function applyCharacterAnimated(on) {
     characterAnimated = on !== false;
     wrap.classList.toggle("still", !characterAnimated);
+    sunnyPet.classList.toggle("still", !characterAnimated);
   }
   try {
     chrome.storage.local.get(CHARACTER_KEY, (r) => { if (!chrome.runtime.lastError && r) applyCharacterAnimated(r[CHARACTER_KEY]); });
@@ -726,38 +975,85 @@ ${THEME_CSS}
   }
 
   function safeSend(message, callback) {
+    let settled = false;
+    const timer = setTimeout(() => finish({ok:false, error:"Request timed out. Please try again."}),
+      message.type === "RASH_CHAT_APPEND" ? 3000 : 65000);
+    function finish(response) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (callback) callback(response);
+    }
     try {
-      chrome.runtime.sendMessage(message, (response) => {
-        if (chrome.runtime.lastError) { callback && callback(null); return; }
-        callback && callback(response);
-      });
-    } catch (e) {
-      callback && callback(null); // extension was reloaded; refresh the page
+      chrome.runtime.sendMessage(message, response => finish(chrome.runtime.lastError ? null : response));
+    } catch (_) {
+      finish(null);
     }
   }
 
   // ---------- Ask panel: open / close ----------
-  let greetedInTab = false; // a hop and a wave the first time the panel opens in this tab, a blink and a smile after that
+  let pendingPageRequest = null;
+  let pageTopic = null;
+  let assistantContextToken = null; // opaque server selection; never persisted with chat
+  let queryTurn = 0;
+  let queryInProgress = false;
+  let memoryTurns = [];
+  const WELCOME_INTERVAL_MS = 60 * 60 * 1000;
+  let welcomeCheckInFlight = false;
+  let lastWelcomeInMemory=0;
+  function maybeWelcome() {
+    if (welcomeCheckInFlight || Date.now()-lastWelcomeInMemory<WELCOME_INTERVAL_MS) return;
+    welcomeCheckInFlight = true;
+    const finish = (welcome) => {
+      welcomeCheckInFlight = false;
+      if (!welcome || !panelOpen) return;
+      lastWelcomeInMemory=Date.now();
+      sunnyReact("greet");
+      sunnySay("Hi, how are you doing?");
+      speakSunnyText("Hi, how are you doing?", { greeting: true });
+    };
+    try {
+      safeSend({type:'RASH_CLAIM_GREETING'},res=>finish(res?.ok===true&&res.welcome===true));
+    } catch (_) { finish(false); }
+  }
   function openPanel() {
     const wasOpen = panelOpen;
     panelOpen = true;
     panel.classList.add("show");
+    placeSunny();positionTrackingConsent();
+    sunnyPet.classList.add("is-panel-open");
+    if (!wasOpen) syncSunnyScene();
     openWidget();
     if (!wasOpen) {
       greetTurn++; // a fresh greeting, suggestions and placeholder each time the panel opens
       const empty = answerEl.querySelector(".empty");
       if (empty) { empty.remove(); showEmptyState(); }
       else input.placeholder = placeholderFor(siteKind(location.hostname), greetTurn, []);
-      const m = primaryMascot();
-      if (!busy && mascotState(m) === "idle") setMascot(m, greetedInTab ? "hello" : "greet");
-      greetedInTab = true;
+      if (!busy) maybeWelcome();
     }
     scrollToEnd(); // messages may have arrived while the panel was hidden
     input.focus();
   }
   function closePanel() {
+    stopAllVoice();
+    stopSunnyReply();
+    if (pendingPageRequest !== null) {
+      safeSend({type: "RASH_CANCEL_PAGE", requestId: pendingPageRequest});
+      pendingPageRequest = null;
+      busy = false;
+      removeThinking();
+    }
+    if (activeStreamRequestId !== null || queryInProgress) busy = false;
+    queryInProgress = false;
+    queryTurn++;
+    if (activeStreamRequestId !== null) removeStreamingAnswer();
+    activeStreamRequestId = null;
+    if (!busy) removeThinking();
     panelOpen = false;
+    placeSunny();positionTrackingConsent();
     panel.classList.remove("show");
+    sunnyPet.classList.remove("is-panel-open", "speaking", "is-greeting");
+    syncSunnyScene();
     scheduleClose(800);
   }
 
@@ -783,11 +1079,73 @@ ${THEME_CSS}
     try { chrome.storage.local.set({ rashWakeWordEnabledV1: false }); } catch (_) {}
   }
   setInterval(async () => {
-    if ((listening || wakeShouldRun) && !(await privacySettings()).voiceEnabled) stopAllVoice();
+    if ((listening || recognizer?.processing || wakeShouldRun) && !(await privacySettings()).voiceEnabled) stopAllVoice();
   }, 1000);
 
   // ---------- Push-to-talk microphone ----------
-  const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function createLocalSpeechRecognition(transcribe) {
+    return class LocalSpeechRecognition {
+      static localOnly = true;
+      static wav(chunks, rate) {
+        const input = new Float32Array(chunks.reduce((n,c)=>n+c.length,0));
+        let offset=0;for(const chunk of chunks){input.set(chunk,offset);offset+=chunk.length;}
+        const count=Math.floor(input.length*16000/rate), buffer=new ArrayBuffer(44+count*2), view=new DataView(buffer);
+        const text=(at,value)=>[...value].forEach((c,i)=>view.setUint8(at+i,c.charCodeAt(0)));
+        text(0,'RIFF');view.setUint32(4,buffer.byteLength-8,true);text(8,'WAVE');text(12,'fmt ');
+        view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,16000,true);
+        view.setUint32(28,32000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);text(36,'data');view.setUint32(40,count*2,true);
+        for(let i=0;i<count;i++){
+          const from=Math.floor(i*rate/16000),to=Math.max(from+1,Math.floor((i+1)*rate/16000));
+          let value=0;for(let j=from;j<to&&j<input.length;j++)value+=input[j];
+          value=Math.max(-1,Math.min(1,value/(to-from)));view.setInt16(44+i*2,value<0?value*32768:value*32767,true);
+        }
+        return buffer;
+      }
+      async start() {
+        if(this.active)return;
+        this.controller?.abort();
+        this.active=true;const turn=this.turn=(this.turn||0)+1;this.chunks=[];
+        try {
+          const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true},video:false});
+          if(!this.active||turn!==this.turn){stream.getTracks().forEach(t=>t.stop());return;}
+          this.stream=stream;this.context=new (window.AudioContext||window.webkitAudioContext)();
+          this.source=this.context.createMediaStreamSource(stream);this.processor=this.context.createScriptProcessor(4096,1,1);
+          const silent=this.context.createGain();silent.gain.value=0;this.silent=silent;
+          this.processor.onaudioprocess=event=>{if(this.active)this.chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));};
+          this.source.connect(this.processor);this.processor.connect(silent);silent.connect(this.context.destination);
+          await this.context.resume();this.onstart?.();this.timer=setTimeout(()=>this.stop(),45000);
+        }catch(error){this.onerror?.({error:'Local microphone unavailable: '+error.message});this.abort();}
+      }
+      release() {
+        clearTimeout(this.timer);this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;
+        this.source?.disconnect();this.processor?.disconnect();this.silent?.disconnect();this.context?.close().catch(()=>{});
+      }
+      async stop() {
+        if(!this.active)return;
+        this.active=false;const turn=this.turn,rate=this.context?.sampleRate||16000;
+        this.release();this.onstop?.();this.processing=true;this.controller=new AbortController();
+        try {
+          if(!this.chunks.length)throw Error('No speech was recorded.');
+          const wav=this.constructor.wav(this.chunks,rate);this.chunks=[];
+          const transcript=await transcribe(wav,this.controller.signal);
+          if(turn===this.turn)this.onresult?.({resultIndex:0,results:[[{transcript}]]});
+        }catch(error){if(turn===this.turn&&error.name!=='AbortError')this.onerror?.({error:error.message});}
+        finally{if(turn===this.turn){this.processing=false;this.onend?.();}}
+      }
+      abort(){this.turn=(this.turn||0)+1;this.active=false;this.processing=false;this.chunks=[];this.controller?.abort();this.release();this.onend?.();}
+    };
+  }
+
+  const SpeechRecognitionCtor = createLocalSpeechRecognition((wav, signal) => new Promise((resolve,reject) => {
+    const requestId='voice-'+(++streamRequestSeq);
+    const cancel=()=>{safeSend({type:'RASH_CANCEL_PAGE',requestId});reject(new DOMException('Cancelled','AbortError'));};
+    signal.addEventListener('abort',cancel,{once:true});
+    safeSend({type:'RASH_FILE_TEXT',name:'speech.wav',data:bufferToBase64(wav),requestId},res=>{
+      signal.removeEventListener('abort',cancel);
+      if(signal.aborted)return;
+      if(!res?.ok)reject(Error(res?.data?.error||'Local transcription failed.'));else resolve(res.data.text);
+    });
+  }));
   let recognizer = null;
   let listening = false;
 
@@ -796,6 +1154,7 @@ ${THEME_CSS}
     recognizer.continuous = false;
     recognizer.interimResults = false;
     recognizer.lang = "en-US";
+    recognizer.onstop=()=>{listening=false;micBtn.classList.remove('listening');setStatus('Transcribing locally…');syncListening();};
 
     recognizer.onresult = (event) => {
       const transcript = event.results[0][0].transcript;
@@ -877,7 +1236,7 @@ ${THEME_CSS}
   }
 
   function ensureWakeRecognizer() {
-    if (wakeRecognizer || !SpeechRecognitionCtor) return;
+    if (wakeRecognizer || !SpeechRecognitionCtor || SpeechRecognitionCtor.localOnly) return;
     wakeRecognizer = new SpeechRecognitionCtor();
     wakeRecognizer.lang = "en-US";
     wakeRecognizer.continuous = true;
@@ -965,6 +1324,7 @@ ${THEME_CSS}
   }
 
   async function startWakeRecognizer() {
+    if (SpeechRecognitionCtor.localOnly) return; // local push-to-talk never enables an always-listening cloud fallback
     if (!wakeShouldRun || wakeActive || document.hidden) return;
     ensureWakeRecognizer();
     if (!wakeRecognizer) return;
@@ -995,6 +1355,7 @@ ${THEME_CSS}
   // Pause while the tab is hidden (no point listening on a tab you're not looking at), resume when visible
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
+      if(recognizer)recognizer.abort();
       if (wakeActive && wakeRecognizer) { try { wakeRecognizer.stop(); } catch (e) {} }
     } else if (wakeShouldRun) {
       startWakeRecognizer();
@@ -1032,7 +1393,7 @@ ${THEME_CSS}
     shadow.appendChild(wakeNoticeEl);
   }
 
-  if (!SpeechRecognitionCtor) {
+  if (!SpeechRecognitionCtor || SpeechRecognitionCtor.localOnly) {
     wakeRow.style.display = "none"; // browser doesn't support speech recognition
   } else {
     wakeToggleBtn.addEventListener("click", () => {
@@ -1137,6 +1498,7 @@ ${THEME_CSS}
   const PROPS = { // fixed markup
     files: '<path d="M3 18V6.5A1.5 1.5 0 0 1 4.5 5h4.2l1.8 2h9A1.5 1.5 0 0 1 21 8.5V18" ' + PROP_A + '/><rect class="pr-paper" x="6.5" y="6.5" width="11" height="8" rx="1" ' + PROP_A + '/>' +
       '<path d="M2.6 10.5h18.8l-1.1 8.2a1.6 1.6 0 0 1-1.6 1.3H5.3a1.6 1.6 0 0 1-1.6-1.3z" style="fill:var(--rs-surface)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+    saving: '<path d="M4 12h16M12 4v16M7 7l10 10M17 7 7 17" ' + PROP_A + '/>',
     video: '<rect x="3" y="5" width="18" height="14" rx="3" ' + PROP_A + '/><path class="pr-tri" d="M10 9.3v5.4l4.6-2.7z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>',
     email: '<rect class="pr-paper" x="6" y="3.5" width="12" height="10" rx="1" ' + PROP_A + '/><rect x="3" y="9" width="18" height="11" rx="2" style="fill:var(--rs-surface)" stroke="currentColor" stroke-width="1.8"/><path d="M3.6 10.2l8.4 5.6 8.4-5.6" ' + PROP_A + '/>',
     order: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" ' + PROP_A + '/><path d="M3.5 3.5V7.5h4" ' + PROP_A + '/><g class="pr-hands"><path d="M12 12V7.5" ' + PROP_A + '/><path d="M12 12l3 1.8" ' + PROP_A + "/></g>",
@@ -1168,10 +1530,14 @@ ${THEME_CSS}
     ")(?:\\s+(?:morning|afternoon|evening|night))?\\b", "i");
 
   function searchActivity(q, route) {
+    if (route === 'file') return ['files', 'Searching your files…'];
+    if (route === 'general') return ['search', 'Thinking…'];
+    // File intent must be shown before the generic page/unclear label. This keeps
+    // "where is my file?" honest even when the current tab is a webpage.
+    if (route === 'memory' && isSavedFileList(q)) return ['files', 'Checking saved files…'];
     if (route === "page" || route === "unclear") {
       return ["page", isSummaryRequest(q) ? "Reading this page… this one takes a little longer" : "Reading this page…"];
     }
-    if (isFileRequest(q) || isSavedFileList(q) || FILE_WORDS.test(q)) return ["files", "Digging through your files…"];
     if (VIDEO_WORDS.test(q)) return ["video", "Checking what you watched…"];
     if (EMAIL_WORDS.test(q)) return ["email", "Looking through your saved emails…"];
     if (/\b(before|after)\b/i.test(q)) return ["order", "Rewinding your timeline…"];
@@ -1194,12 +1560,31 @@ ${THEME_CSS}
     bub.appendChild(el("span", "", thinkingAct[1])); // textContent only
   }
   function thinkingActivity(prop, line) {
+    stopSunnyReply();
+    setMascot(headerMascot, prop === "page" ? "reading" : prop === "files" ? "files" : prop === "saving" ? "saving" : prop === "clarification" ? "clarification" : "thinking");
+    sunnyReact(prop === "files" ? "files" : prop === "page" ? "reading" : "thinking");
     thinkingAct = [prop, line];
     fillThinking();
   }
 
+  function setPanelBusy(value) {
+    if (typeof panel !== "undefined" && panel) panel.setAttribute("aria-busy", value ? "true" : "false");
+  }
+
+  function reactToItems(items) {
+    const latest = Array.isArray(items) ? items.filter(Boolean).slice(-1)[0] : null;
+    if (!latest) return;
+    if (latest.role === "files") { setMascot(headerMascot, "happy"); sunnyReact("happy"); }
+    else if (latest.role === "answer" && latest.kind === "clarification") { setMascot(headerMascot, "clarification"); sunnyReact("clarification"); }
+    else if (latest.role === "answer") { setMascot(headerMascot, "happy"); sunnyReact("happy"); }
+    else if (latest.role === "note" && latest.kind === "error") { setMascot(headerMascot, "error"); sunnyReact("error"); }
+    else if (latest.role === "note") { setMascot(headerMascot, "idle"); sunnyReact("idle"); }
+    speakSunnyReply(items);
+  }
+
   function showThinking() {
     removeThinking();
+    setPanelBusy(true);
     clearPeeks(); // while searching, the searching row carries the mark
     thinkingEl = el("div", "thinkrow");
     const bub = el("div", "thinkbub");
@@ -1391,10 +1776,28 @@ ${THEME_CSS}
       return;
     }
     resetClearBtn();
-    pendingAttachment = null; // clearing the conversation also drops the attached file and its text
-    updateAttachChip();
+    resetConversationContext();
     safeSend({ type: "RASH_CHAT_CLEAR" });
   });
+
+  function resetConversationContext() {
+    if (pendingPageRequest !== null) safeSend({ type: "RASH_CANCEL_PAGE", requestId: pendingPageRequest });
+    pendingPageRequest = null;
+    queryTurn++;
+    queryInProgress = false;
+    busy = false;
+    activeStreamRequestId = null;
+    removeStreamingAnswer();
+    removeThinking();
+    assistantContextToken = null;
+    lastReadFile = null;
+    memoryTurns = [];
+    pageTopic = null;
+    followUpFor = "";
+    pendingAttachment = null;
+    snippetById.clear();
+    updateAttachChip();
+  }
 
   // ---------- Greeting: changes with the laptop's clock, rotates on every open ----------
   const GREETINGS = {
@@ -1531,7 +1934,7 @@ ${THEME_CSS}
     const hero = el("div", "hero");
     heroMascot = mascotNode(56, listening ? "listening" : "idle");
     hero.appendChild(heroMascot);
-    const big = el("div", "big", pick(GREETINGS[dayPart(new Date().getHours())].concat(GREETINGS.any), greetTurn));
+    const big = el("div", "big", "What can I help you find?");
     big.setAttribute("role", "heading");
     big.setAttribute("aria-level", "2");
     box.appendChild(hero);
@@ -1569,7 +1972,7 @@ ${THEME_CSS}
   function restingState(m) {
     const t = String((m.role === "answer" ? m.answer : m.text) || "");
     if (m.role === "answer" && t === AI_DOWN_TEXT) return "offline";
-    if (m.role === "note" && m.kind === "error" && /^Can't reach the RaSh server/.test(t)) return "offline";
+    if (m.role === "note" && m.kind === "error") return "offline";
     if (NOT_FOUND_LIKE.test(t)) return "notfound";
     return "idle";
   }
@@ -1584,6 +1987,7 @@ ${THEME_CSS}
     if (last.role === "answer") return Array.isArray(last.sources) && last.sources.length ? "happy" : "smile";
     if (last.role === "note" && last.kind !== "error") {
       if (/^Showed your/.test(last.text || "")) return "happy";
+      if (/^Saved successfully/.test(last.text || "")) return "nod";
       if (/^Saved "/.test(last.text || "")) return "smile";
     }
     return "idle";
@@ -1692,11 +2096,11 @@ ${THEME_CSS}
     try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return ""; }
   }
 
-  function doOpen(filePath, reveal, btn, label) {
+  function doOpen(filePath, reveal, btn, label, page, quote) {
     btn.textContent = "Opening...";
-    safeSend({ type: "RASH_OPEN", path: filePath, reveal: reveal }, (res) => {
+    safeSend({ type: "RASH_OPEN", path: filePath, reveal: reveal, page, quote }, (res) => {
       if (res && res.ok) {
-        btn.textContent = reveal ? "Shown" : "Opened";
+        btn.textContent = reveal ? "Shown" : page && !res.data?.pageOpened ? `Opened · page ${page}` : "Opened";
       } else {
         btn.textContent = "Failed";
         const msg = res && res.data && res.data.error ? res.data.error : "Could not open the file. Is the RaSh server running?";
@@ -1706,9 +2110,30 @@ ${THEME_CSS}
     });
   }
 
+  let lastReadFile = null;
+
+  function doRead(filePath, btn) {
+    const turn = queryTurn;
+    const url = location.href;
+    btn.textContent = "Reading...";
+    safeSend({ type: "RASH_READ_FILE", path: filePath }, (res) => {
+      if (turn !== queryTurn || !panelOpen || location.href !== url) { btn.textContent = "Read"; return; }
+      if (res && res.ok && res.data && res.data.text) {
+        btn.textContent = "Read";
+        lastReadFile = { name: res.data.name || "File", path: res.data.path || filePath, text: res.data.text };
+        assistantContextToken = null; // a deliberate new selection replaces an earlier file context
+        addToHistory([{ role: "answer", kind: "answer", title: res.data.name || "File", answer: res.data.text.slice(0, 6000), source_label: "Read from your saved file", source_url: "", last_updated: "" }]);
+      } else {
+        btn.textContent = "Failed";
+        addToHistory([{ role: "note", kind: "error", text: res?.data?.error || "Could not read this file." }]);
+      }
+      setTimeout(() => { btn.textContent = "Read"; }, 2500);
+    });
+  }
+
   function fileCard(items) {
     const card = el("div", "card");
-    card.appendChild(el("div", "label", items.length > 1 ? "Found these files" : "Found your file"));
+    card.appendChild(el("div", "label", items.length > 1 ? `From your files · I found ${items.length} matching files.` : "From your files · I found one matching file."));
     items.forEach((f) => {
       const box = el("div", "file");
 
@@ -1718,16 +2143,24 @@ ${THEME_CSS}
       top.appendChild(ficon);
       const info = el("div", "");
       info.appendChild(el("div", "fname", f.name));
-      info.appendChild(el("div", "fpath", "in " + lastFolderName(f.folder)));
+      const location = el("div", "fpath", (f.name.split(".").pop().toUpperCase() || "File") + " · " + (lastFolderName(f.folder) || "Saved locally"));
+      location.style.whiteSpace = "normal";
+      location.style.overflowWrap = "anywhere";
+      info.appendChild(location);
+      if (f.quote) {
+        info.appendChild(el("div", "fpath", `Page ${f.page}${f.extraction === 'ocr' ? ' · OCR; check original scan' : ''}`));
+        info.appendChild(el("blockquote", "", f.quote));
+      }
+      if (f.modified) info.appendChild(el("div", "fpath", new Date(f.modified).toLocaleDateString()));
       top.appendChild(info);
 
       const row = el("div", "frow");
       const openBtn = el("button", "btn", "Open");
-      openBtn.addEventListener("click", () => doOpen(f.path, false, openBtn, "Open"));
-      const showBtn = el("button", "btn ghost", "Show in folder");
-      showBtn.addEventListener("click", () => doOpen(f.path, true, showBtn, "Show in folder"));
+      openBtn.addEventListener("click", () => doOpen(f.path, false, openBtn, "Open", f.page, f.quote));
+      const readBtn = el("button", "btn ghost", "Read");
+      readBtn.addEventListener("click", () => doRead(f.path, readBtn));
       row.appendChild(openBtn);
-      row.appendChild(showBtn);
+      if (f.canRead === true) row.appendChild(readBtn);
 
       box.appendChild(top);
       box.appendChild(row);
@@ -1777,9 +2210,9 @@ ${THEME_CSS}
     return av;
   }
 
-  function openSourceFile(filePath, chip) {
+  function openSourceFile(filePath, chip, page, quote) {
     chip.classList.add("flash");
-    safeSend({ type: "RASH_OPEN", path: filePath, reveal: false }, (res) => {
+    safeSend({ type: "RASH_OPEN", path: filePath, reveal: false, page, quote }, (res) => {
       setTimeout(() => chip.classList.remove("flash"), 600);
       if (!res || !res.ok) {
         const msg = res && res.data && res.data.error ? res.data.error : "Could not open the file. Is the RaSh server running?";
@@ -1800,18 +2233,24 @@ ${THEME_CSS}
     } else if (src.site === "Saved file" && src.urlOrPath) {
       chip = el("button", "src");
       chip.type = "button";
-      chip.addEventListener("click", () => openSourceFile(src.urlOrPath, chip));
+      chip.addEventListener("click", () => openSourceFile(src.urlOrPath, chip, src.page, src.quote));
     } else {
       chip = el("div", "src static");
     }
-    const meta = [shortSite(src.site), compactWhen(src.when)].filter(Boolean).join(" · ");
+    const meta = [src.type || 'Memory', shortSite(src.site), compactWhen(src.when)].filter(Boolean).join(" · ");
     chip.appendChild(el("span", "n", String(src.n)));
     chip.appendChild(sourceAvatar(src));
     const txt = el("span", "txt");
     txt.appendChild(el("span", "st", src.title || "Saved memory"));
     if (meta) txt.appendChild(el("span", "sm", meta));
+    if (src.quote && src.site === "Saved file") {
+      if (Number.isInteger(src.page) && src.page > 0) txt.appendChild(el("span", "sm", `Page ${src.page}${src.extraction === "ocr" ? " · OCR; check original scan" : ""}`));
+      txt.appendChild(el("span", "sm", src.quote));
+    }
+    const description = snippetById.get(src.id);
+    if (description) txt.appendChild(el("span", "sm", description));
     chip.appendChild(txt);
-    chip.title = snippetById.get(src.id) || [src.title, meta].filter(Boolean).join("\n");
+    chip.title = [src.title, meta].filter(Boolean).join("\n");
     return chip;
   }
 
@@ -1868,6 +2307,7 @@ ${THEME_CSS}
       // Smart Recall answer: the text with [n] badges, then its sources as chips
       const { block, byN } = sourcesBlock(sources);
       if (d.answer === AI_DOWN_TEXT) card.classList.add("calm");
+      card.appendChild(el("div", "label", d.source_label || "From saved memory"));
       card.appendChild(answerBody(d.answer, byN));
       card.appendChild(block);
     } else if (d.source_label === SMALL_TALK_LABEL) {
@@ -1926,27 +2366,31 @@ ${THEME_CSS}
   // (a file result keeps only name, folder and path; nothing from saved pages is copied)
   function resultToItems(res, opts) {
     if (!res || !res.ok) {
-      return [{ role: "note", kind: "error", text: "Can't reach the RaSh server. Start it (node server.js) and try again." }];
-    }
-    if (res.kind === "file") {
-      const files = ((res.data && res.data.results) || []).slice(0, 3)
-        .map((f) => ({ name: f.name, folder: f.folder, path: f.path }));
-      return [{ role: "files", items: files }];
+      return [{ role: "note", kind: "error", text: "RaSh desktop is not connected. Open RaSh and try again." }];
     }
     const d = res.data || {};
-    if (d.found) {
-      const sources = Array.isArray(d.sources) ? d.sources : [];
-      // Snippets are page text: kept in this tab for the hover only, never saved into the history.
-      sources.forEach((s) => { if (s && s.id && s.snippet) snippetById.set(s.id, String(s.snippet)); });
-      return [{
-        role: "answer", kind: d.kind === "recent" ? "recent" : "answer",
-        title: d.title || "", answer: d.answer || "", source_url: d.source_url || "", last_updated: d.last_updated || "",
-        source_label: d.source_label || "",
-        sources: sources.map((s) => ({ n: s.n, id: s.id, title: s.title, urlOrPath: s.urlOrPath, site: s.site, category: s.category, when: s.when })),
-        offer_memory: !!(opts && opts.offer), question: opts && opts.offer ? opts.question : ""
-      }];
+    const sources = (Array.isArray(d.sources) ? d.sources : []).filter(s => s && typeof s === "object");
+    // Hover snippets stay local; PDF citations keep their source page and quote.
+    sources.forEach((s) => { if (s.id && s.description) snippetById.set(s.id, String(s.description)); });
+    const answer = {
+      role: "answer", kind: d.kind === "recent" ? "recent" : "answer",
+      title: d.title || "", answer: d.answer || d.message || "", source_url: d.source_url || "", last_updated: d.last_updated || "",
+      source_label: d.source_label || "",
+      sources: sources.map((s) => ({ n: s.n, id: s.id, title: s.title, type: s.type, urlOrPath: s.urlOrPath, site: s.site, category: s.category, when: s.when,
+        canRead: s.canRead === true, page: s.page, quote: s.quote, extraction: s.extraction })),
+      offer_memory: !!(opts && opts.offer), question: opts && opts.offer ? opts.question : ""
+    };
+    const files = (Array.isArray(d.results) ? d.results : [])
+      .filter(f => f && f.path && (f.displayName || f.name)).slice(0, 5)
+      .map(f => ({ name: f.displayName || f.name, folder: f.folder, path: f.path, modified: f.modified, canRead: f.canRead === true,
+        page: f.page, quote: f.quote, extraction: f.extraction }));
+    if (files.length) {
+      // Keep the server's answer, including an ambiguity question, above the existing file cards.
+      return [...(answer.answer ? [{ ...answer, sources: [] }] : []), { role: "files", items: files }];
     }
-    if (d.error) return [{ role: "note", kind: "error", text: d.error }];
+    if (d.found || d.action === "capability" || d.action === "clarify" || d.status === "capability" || d.status === "clarification") return [answer];
+    if (d.status) return [{ role: "note", kind: d.status === "search_error" ? "error" : "muted", text: d.message || d.answer || d.error || "I could not complete that request." }];
+    if (d.error) return [{ role: "note", kind: "error", text: "RaSh could not complete that request. Please try again." }];
     return [{ role: "note", kind: "muted", text: d.message || "I could not find that." }];
   }
 
@@ -2041,11 +2485,11 @@ ${THEME_CSS}
   // ---------- Where should a question be answered from? ----------
   // recall words -> saved memory; page words -> this page only; otherwise this page plus a "search memory" button
   const RECALL_WORDS = /\b(what|which|where)\s+(did|was|have|were)\s+i\s+(read|visit|visited|see|saw|open|opened|browse|browsed|watch|watched|look|looked|save|saved)|\bdid\s+i\s+(read|save|visit|see|open|watch)\b|\b(yesterday|today|tonight|last night|last week|last month|this week|this morning|this afternoon|this evening|earlier|days? ago|weeks? ago|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(last|latest|most recent|previous)\s+(article|page|site|website|tab|thing|post|blog|video)\b|\bthe\s+(page|article|site|post|video)\s+(about|on|called|named)\b|\bmy\s+(memory|memories)\b|\b(kal|parso|pichle|pichhle|padha|padhi|padhe|dekha|dekhi)\b/i;
-  const PAGE_WORDS = /\b(he|him|his|she|her|hers|this|that|it|its|here|these|those|they|them|their|person|screen|page|article)\b|\b(summari[sz]e|summary|written|explain|tl;?dr)\b|\b(yeh|ye|yahi|isse|iske|iska|iski|isme|yahan|kaun|kya|batao|bataiye)\b/i;
 
   function isFileRequest(q) {
-    return /\b(file|files|document|documents|pdf|docx?|pptx?|xlsx?|resume|photo|picture|image|assignment)\b/i.test(q) &&
-      /\b(find|where|locate|open|give me|show me|send me)\b/i.test(q);
+    return (/\b(videos?|clips?|decks?|reports?|presentations?|file|files|document|documents|pdf|docx?|pptx?|xlsx?|resume|photo|picture|image|assignment)\b/i.test(q) &&
+      /\b(find|where|locate|open|give me|show me|send me)\b/i.test(q)) ||
+      /\bwhere\s+(?:did|do)\s+i\s+mention\b|\bwhich\s+(?:file|document|pdf)\b/i.test(q);
   }
 
   // "show my last 3 files", "my latest PDFs", "the files I saved": a list of what RaSh has saved. Without
@@ -2058,15 +2502,52 @@ ${THEME_CSS}
     return isFileRecallPhrase(q) && !POINTS_AT_PAGE.test(q);
   }
 
-  function classifyQuestion(q) {
+  // History questions about articles/pages must be answered from RaSh's local
+  // timeline before the selected-page/file follow-up path gets a chance to run.
+  // Explicit summaries still belong to the page/model flow.
+  function isArticleHistoryQuestion(q) {
+    const text = String(q || "");
+    if (isSummaryRequest(text) || /\b(?:selected|highlighted|current)\s+(?:text|page|article|tab)\b.*\b(?:summarize|summarise|summary|explain)\b/i.test(text)) return false;
+    return /\b(?:article|articles|page|pages|read|reading)\b/i.test(text) &&
+      /\b(?:last|latest|recent|recently|yesterday|today|this week|last week|this month|what did|show|where)\b/i.test(text);
+  }
+
+  function isVisualIdentityQuestion(q) {
+    return /\bwho(?:[\x27\u2019]s| is) (?:this|that|the) (?:guy|woman|man|person)|\b(?:shirt|jacket|hoodie|dress) (?:guy|woman|man|person)\b/i.test(q);
+  }
+
+  function namedSubject(q) {
+    return q.trim().match(/^who (?:is|was) ([\p{L}][\p{L}'’-]*(?: [\p{L}][\p{L}'’-]*){1,4})[?.!]*$/iu)?.[1] || "";
+  }
+
+  function pageMentions(name) {
+    if (!name || pageNotReadable() || isSensitiveUrl()) return false;
+    const contains = text => String(text || "").toLowerCase().includes(name.toLowerCase());
+    if (contains(document.title)) return true;
+    const root = document.querySelector("main,article") || document.body;
+    return Array.from(root.querySelectorAll("h1,h2,p")).some(node => !insideNoise(node, root) && contains(node.innerText));
+  }
+
+  function classifyQuestion(q, subjectOnPage = false, previousSubject = "") {
+    if (isVisualIdentityQuestion(q)) return "clarification";
+    if (/\bpdfs?\b/i.test(q) && !isSavedFileList(q) && !/\b(?:saved|uploaded|attached)\b/i.test(q)) return "file";
+    if (isFileRequest(q) && !isSavedFileList(q) && !/\b(?:watched|saved|visited|read last)\b/i.test(q)) return "file";
+    if (typeof memoryTurns !== "undefined" && memoryTurns.length && /^(?:and\s+|what\s+about\s+)*(?:before|after)\s+that\??$/i.test(q.trim())) return "memory";
+    if (subjectOnPage) return "page";
+    if (/^(?:what about (?:him|her|them)|[\p{L}-]+\?)[?!. ]*$/iu.test(q) && !isSummaryRequest(q)) {
+      return previousSubject ? "page" : "clarification";
+    }
+    if (isArticleHistoryQuestion(q)) return "memory";
+    if (POINTS_AT_PAGE.test(q) || /^(?:what(?:\x27s| is) this|summari[sz]e (?:this|it)|tl;?dr)[?.! ]*$/i.test(q)) return "page";
+    if (/^\s*(?:please\s+)?(?:find|locate|open|show me)\b/i.test(q) && !/\b(?:how to|explain|meaning)\b/i.test(q)) return "memory";
     if (RECALL_WORDS.test(q) || isFileRequest(q) || isSavedFileList(q)) return "memory"; // saved memory (and the file finder)
-    return PAGE_WORDS.test(q) ? "page" : "unclear";
+    return POINTS_AT_PAGE.test(q) || /\b(?:this|current|selected|highlighted) (?:video|text|selection|website|screen)|on (?:this|the) page|^summari[sz]e (?:this|it)\b/i.test(q) ? "page" : "general";
   }
 
   // "What's on this page" vs "where did he study": both route to mode "page", but a whole-page
   // summary needs different extraction (first ~3,000 words in reading order, not the passages
   // that happen to match the question's own keywords) and a different prompt.
-  const SUMMARY_INTENT = /\bsummar(y|ize|ise)\b|\btl;?dr\b|\bwhat'?s\s+(this|on\s+(my\s+)?screen)\b|\bwhats\s+(this|on\s+(my\s+)?screen)\b|\b(this|current)\s+(page|article|site|tab)\b|\bwhat\s+is\s+this\b|^\s*page\??\s*$/i;
+  const SUMMARY_INTENT = /\bsummar(?:y|ize|ise)\b|\btl;?dr\b|\bwhat(?:['’]?s| is) (?:on (?:this|my|the) (?:page|screen)|this(?: (?:page|article|site|tab)(?: about)?)?)[?!. ]*$/i;
   function isSummaryRequest(q) {
     return SUMMARY_INTENT.test(String(q || "").trim());
   }
@@ -2337,6 +2818,33 @@ ${THEME_CSS}
     return MAIL_NOUNS.test(q) && MAIL_SIGNALS.test(q);
   }
 
+  const WEB_SEARCH_INTENT = /\b(search|look|find|check)\b.{0,20}\b(web|online|internet)\b|\b(latest|current|today's|recent)\b.{0,20}\b(news|price|release|update|information)\b/i;
+
+  function isWebSearchQuestion(q) {
+    return WEB_SEARCH_INTENT.test(String(q || ""));
+  }
+
+  function runWebQuery(q) {
+    safeSend({ type: "RASH_WEB_SEARCH", query: q }, (res) => {
+      busy = false;
+      removeThinking();
+      if (!res || !res.ok) {
+        addToHistory([{ role: "note", kind: "error", text: res?.data?.error || "Web search is unavailable." }]);
+        return;
+      }
+      const data = res.data || {};
+      if (!data.found || !Array.isArray(data.results) || data.results.length === 0) {
+        addToHistory([{ role: "note", kind: "muted", text: "I couldn't find web results for that search." }]);
+        return;
+      }
+      const sources = data.results.map((item, i) => ({
+        n: i + 1, id: 0, title: item.title, urlOrPath: item.url, site: "Web", category: "Web", when: ""
+      }));
+      const answer = data.results.map((item, i) => `[${i + 1}] ${item.title}${item.snippet ? " — " + item.snippet : ""}`).join("\n");
+      addToHistory([{ role: "answer", kind: "answer", title: data.query || q, answer, source_label: "Web results (not saved to RaSh)", sources }]);
+    });
+  }
+
   // Explicit number wins; otherwise a plural asks for 3 and a singular for 1. The server caps at 3.
   function askedEmailCount(q) {
     const m = q.match(/\b(\d{1,2}|one|two|three)\s+(?:most\s+recent\s+|recent\s+|latest\s+|last\s+|new\s+|unread\s+)?(?:e-?mails?|messages?)\b/i);
@@ -2463,7 +2971,7 @@ ${THEME_CSS}
         if (settingsEl === noticeContainer && r && r.rashPrivacyResetNotice) noticeContainer.appendChild(el('div', 'fpath', r.rashPrivacyResetNotice));
       });
     } catch (_) {}
-    settingsEl.appendChild(el("div", "fpath", "Nothing leaves your laptop unless you turn on Gmail, email digest or voice."));
+    settingsEl.appendChild(el("div", "fpath", "Nothing leaves your laptop unless you turn on Gmail, web search, email digest or voice."));
     const privacyContainer = settingsEl;
     privacySettings().then(settings => {
       if (settingsEl !== privacyContainer) return;
@@ -2471,7 +2979,8 @@ ${THEME_CSS}
         ["gmailEnabled", "Gmail reading", "RaSh sends authorization tokens and inbox requests to Google Gmail to read your messages."],
         ["gmailSaveEnabled", "Save Gmail to memory", "RaSh stores subjects, senders, message IDs and bodies in the unencrypted local memory database, where local searches can use them."],
         ["digestEnabled", "Email digest", "RaSh sends your memory-derived weekly summary and recipient address through Gmail SMTP to the configured recipient."],
-        ["voiceEnabled", "Voice", "Your microphone audio may be sent to Google by Chrome for speech recognition while listening."]
+        ["voiceEnabled", "Local microphone (Whisper)", "Recordings are transcribed by Whisper on this computer. No cloud speech service is used. The local runtime and model must be available."],
+        ["webSearchEnabled", "Web search", "Your search question will be sent to an external web-search provider. Results are not saved to RaSh memory."]
       ];
       for (const [key, label, warning] of switches) {
         const button = el("button", "btn ghost", label + ": " + (settings[key] ? "On" : "Off"));
@@ -2510,6 +3019,40 @@ ${THEME_CSS}
     });
     animRow.appendChild(animSwitch);
     settingsEl.appendChild(animRow);
+
+    const voiceRow = el("div", "setrow");
+    voiceRow.appendChild(el("span", "", "Sunny speaks replies"));
+    const sunnyVoiceSwitch = el("button", "switch" + (sunnyVoiceEnabled ? " on" : ""));
+    sunnyVoiceSwitch.type = "button";
+    sunnyVoiceSwitch.setAttribute("role", "switch");
+    sunnyVoiceSwitch.setAttribute("aria-label", "Sunny speaks replies using a local system voice");
+    sunnyVoiceSwitch.setAttribute("aria-checked", String(sunnyVoiceEnabled));
+    sunnyVoiceSwitch.title = "Only local system voices are used. Some answers stay quiet.";
+    sunnyVoiceSwitch.addEventListener("click", () => {
+      sunnyVoiceEnabled = !sunnyVoiceEnabled;
+      if (!sunnyVoiceEnabled) stopSunnyReply();
+      sunnyVoiceSwitch.classList.toggle("on", sunnyVoiceEnabled);
+      sunnyVoiceSwitch.setAttribute("aria-checked", String(sunnyVoiceEnabled));
+      try { chrome.storage.local.set({ [SUNNY_SPEECH_KEY]: sunnyVoiceEnabled }); } catch (_) {}
+    });
+    voiceRow.appendChild(sunnyVoiceSwitch);
+    settingsEl.appendChild(voiceRow);
+
+    const trackingSettings=el('div','fpath','Site tracking choices are stored only on this device.');
+    settingsEl.appendChild(trackingSettings);
+    const trackingOwner=settingsEl;
+    try{chrome.storage.local.get(TRACKING_RULES_KEY,r=>{
+      if(settingsEl!==trackingOwner)return;
+      for(const [host,rule] of Object.entries(r?.[TRACKING_RULES_KEY]||{})){
+        if(!['always','never'].includes(rule))continue;
+        const row=el('div','setrow');row.appendChild(el('span','',host+': '+(rule==='always'?'Always track':'Never track')));
+        const reset=el('button','btn ghost','Ask again');reset.type='button';reset.setAttribute('aria-label','Ask again before tracking '+host);
+        reset.addEventListener('click',()=>chrome.storage.local.get(TRACKING_RULES_KEY,latest=>{
+          const rules={...(latest?.[TRACKING_RULES_KEY]||{})};delete rules[host];oneTimeTrackingPage='';
+          chrome.storage.local.set({[TRACKING_RULES_KEY]:rules},()=>{closeSettings();openSettings();});
+        }));row.appendChild(reset);trackingOwner.appendChild(row);
+      }
+    });}catch(_){}
 
     // Where saves go: Normal by default. The button opens the Vault/Normal question, the only place it appears.
     const destRow = el("div", "setrow");
@@ -2630,11 +3173,15 @@ ${THEME_CSS}
   async function handleAttachedFile(file) {
     if (!file) return;
     if (file.size > ATTACH_MAX_BYTES) { setStatus("That file is larger than 20 MB."); return; }
-    const okType = /\.(pdf|txt)$/i.test(file.name) || /^image\/(png|jpeg|gif|webp)$/i.test(file.type);
-    if (!okType) { setStatus("I can only attach PDF, text or image files."); return; }
+    const supportedExt = /\.(pdf|txt|md|markdown|csv|tsv|json|log|html?|xml|ya?ml|js|ts|css|sql|py|sh|docx|pptx|odt|odp|xlsx|xls|ods)$/i;
+    const supportedMime = /^(text\/|application\/pdf|application\/(json|xml)|application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|presentationml\.presentation|spreadsheetml\.sheet)|application\/vnd\.ms-excel|application\/vnd\.oasis\.opendocument\.[a-z0-9.+-]+|image\/(png|jpeg|gif|webp))$/i;
+    if (!supportedExt.test(file.name || "") && !supportedMime.test(file.type || "")) {
+      setStatus("RaSh can read PDF, text, Word, PowerPoint, Excel, OpenDocument, and common image files. This file type is not supported yet.");
+      return;
+    }
     try {
       const buffer = await file.arrayBuffer();
-      pendingAttachment = { name: file.name, size: file.size, buffer: buffer };
+      pendingAttachment = { name: file.name, size: file.size, type: file.type, buffer: buffer };
       updateAttachChip();
       openPanel();
     } catch (e) {
@@ -2681,6 +3228,13 @@ ${THEME_CSS}
     return !RECALL_WORDS.test(q) && !isFileRequest(q) && !isFileRecallPhrase(q);
   }
 
+  function isReadFileFollowup(q) {
+    if (!/\b(?:it|this|that|selected)\b/i.test(q)) return false;
+    if (!lastReadFile || isFileRequest(q) || isFileRecallPhrase(q)) return false;
+    return /^(what|what's|summari[sz]e|explain|tell me|who|when|where|how|give me|list|describe|read|show|which|why)\b/i.test(String(q).trim())
+      || /\b(inside|content|conclusion|main point|key point|pricing|deadline|date|amount|total)\b/i.test(q);
+  }
+
   function isImageAttachment(file) {
     return /^image\//i.test(file.type || "") || /\.(png|jpe?g|gif|webp)$/i.test(file.name || "");
   }
@@ -2715,10 +3269,10 @@ ${THEME_CSS}
     }
   }
 
-  // Reads a PDF/text file's text once, then keeps it on the attachment for follow-up questions
+  // Reads a supported document's text once, then keeps it on the attachment for follow-up questions
   function ensureFileText(file, done) {
     if (typeof file.text === "string") { done(file.text); return; }
-    safeSend({ type: "RASH_FILE_TEXT", data: bufferToBase64(file.buffer) }, (res) => {
+    safeSend({ type: "RASH_FILE_TEXT", name: file.name, data: bufferToBase64(file.buffer) }, (res) => {
       if (res && res.ok && res.data && typeof res.data.text === "string") {
         file.text = res.data.text;
         done(file.text);
@@ -2729,19 +3283,35 @@ ${THEME_CSS}
   }
 
   function answerFromFile(q, file) {
-    const done = (items) => { busy = false; removeThinking(); addToHistory(items); };
-    const card = (data) => {
-      if (data.found) {
-        // Only the one-sentence answer is kept. The file's text and the image itself never are.
-        done([{
-          role: "answer", kind: "answer", title: "", answer: data.answer || "",
-          source_url: "", last_updated: "", source_label: data.source_label || "From this file",
-        }]);
-      } else {
-        done([{ role: "note", kind: "muted", text: data.message || "I couldn't answer from this file." }]);
-      }
+    const turn = queryTurn;
+    const url = location.href;
+    const current = () => turn === queryTurn && panelOpen && location.href === url;
+    queryInProgress = true;
+    const done = (items) => {
+      if (!current()) return;
+      queryInProgress = false;
+      busy = false;
+      removeThinking();
+      addToHistory(items);
     };
-    const failed = (res) => done([{ role: "note", kind: "error", text: gmailProblem(res) }]);
+    const card = (data) => {
+      if (!current()) return;
+      if (Object.prototype.hasOwnProperty.call(data, "contextToken")) {
+        assistantContextToken = typeof data.contextToken === "string" && data.contextToken ? data.contextToken : null;
+      }
+      done(resultToItems({ ok: true, kind: "answer", data: { ...data, source_label: data.source_label || "From this file" } }));
+    };
+    const failed = (res) => done([{ role: "note", kind: "error", text: res?.data?.error || res?.error || "I couldn't answer from this file. Check the RaSh server and try again." }]);
+
+    if (typeof file.path === "string" && /\.pdf$/i.test(file.path)) {
+      // The server rereads and revalidates this source. Cached text is not evidence.
+      safeSend({ type: "RASH_ASK_FILE", question: q, path: file.path }, (res) => {
+        if (!current()) return;
+        if (!res || !res.ok) { failed(res); return; }
+        card(res.data || {});
+      });
+      return;
+    }
 
     if (isImageAttachment(file)) {
       const mode = wantsImageText(q) ? "read" : "describe";
@@ -2757,8 +3327,10 @@ ${THEME_CSS}
       }
 
       downscaleImage(file, 1024, (base64) => {
+        if (!current()) return;
         if (!base64) { done([{ role: "note", kind: "error", text: "I couldn't open that image." }]); return; }
         safeSend({ type: "RASH_ASK_FILE", question: q, image: base64, mode: mode }, (res) => {
+          if (!current()) return;
           if (!res || !res.ok) { failed(res); return; }
           const data = res.data || {};
           if (typeof data.extracted_text === "string" && data.extracted_text) file.text = data.extracted_text;
@@ -2770,6 +3342,7 @@ ${THEME_CSS}
 
     console.log("[RaSh] file question: document");
     ensureFileText(file, (text, problem) => {
+      if (!current()) return;
       if (!text) { done([{ role: "note", kind: "error", text: problem || "I couldn't read that file." }]); return; }
       safeSend({ type: "RASH_ASK_FILE", question: q, text: text.slice(0, 300000) }, (res) => {
         if (!res || !res.ok) { failed(res); return; }
@@ -2779,20 +3352,43 @@ ${THEME_CSS}
   }
 
   function saveAttachedFile(file) {
-    chooseDestination((vault) => {
-      safeSend(
-        { type: "RASH_SAVE_ATTACHMENT", name: file.name, data: bufferToBase64(file.buffer), is_sensitive: vault },
-        (res) => {
-          busy = false;
-          removeThinking();
-          if (res && res.ok && res.data && res.data.success) {
-            addToHistory([{ role: "note", kind: "muted", text: 'Saved "' + file.name + '" as a new record.' + (vault ? " It's in your Vault." : "") }]);
-          } else {
-            addToHistory([{ role: "note", kind: "error", text: (res && res.data && res.data.error) || "Could not save that file." }]);
-          }
+    const card = el("div", "card");
+    card.appendChild(el("div", "fname", file.name));
+    card.appendChild(el("div", "fpath", file.type || "File"));
+    const status = el("div", "label", "Saving…");
+    status.setAttribute("role", "status");
+    card.appendChild(status);
+    const retry = el("button", "btn", "Try again");
+    retry.hidden = true;
+    card.appendChild(retry);
+    answerEl.appendChild(card);
+    scrollToEnd();
+
+    function finish(success, message) {
+      busy = false;
+      removeThinking();
+      status.textContent = message;
+      retry.hidden = success;
+      setMascot(headerMascot, success ? "nod" : "error");
+    }
+    function attempt() {
+      busy = true;
+      retry.hidden = true;
+      status.textContent = "Saving…";
+      chooseDestination(vault => {
+        if (vault === null) {
+          finish(false, "Could not read the local save destination.");
+          return;
         }
-      );
-    });
+        safeSend({ type: "RASH_SAVE_ATTACHMENT", name: file.name,
+          data: bufferToBase64(file.buffer), is_sensitive: vault }, res => {
+          if (res?.ok && res.data?.success) finish(true, vault ? "Saved successfully to Vault." : "Saved successfully.");
+          else finish(false, res?.data?.error || res?.error || "Save unconfirmed. Check your memories before retrying.");
+        });
+      });
+    }
+    retry.addEventListener("click", () => { if (!busy) attempt(); });
+    attempt();
   }
 
   attachBtn.addEventListener("click", () => attachFileInput.click());
@@ -2820,6 +3416,10 @@ ${THEME_CSS}
     const q = input.value.trim();
     if (!q || busy) return; // an attachment with no typed text at all: do nothing (Send is a no-op)
     input.value = "";
+    const turn = ++queryTurn;
+    const url = location.href;
+    const previousSubject = pageTopic?.url === location.href ? pageTopic.subject : "";
+    pageTopic = null;
 
     // Instant time/date/day: answered from the browser clock, before anything else - no server
     // call, no page read, no attachment/Gmail/routing checks at all.
@@ -2834,6 +3434,10 @@ ${THEME_CSS}
 
     // "hi", "thanks", "bye" on their own: answered right here, no server call, so they never get
     // "I couldn't find that in your memory". Anything longer or with a real question goes on as usual.
+    if (isVisualIdentityQuestion(q)) {
+      addToHistory([{ role: "user", text: q }, { role: "answer", kind: "answer", answer: "Which person do you mean? I cannot reliably identify someone from page text alone." }]);
+      return;
+    }
     const talk = smallTalkKind(q);
     if (talk) {
       addToHistory([
@@ -2853,7 +3457,7 @@ ${THEME_CSS}
     // Saving consumes the attachment, as before. Asking about it does not: it stays active so
     // follow-up questions about the same file work without attaching it again.
     if (attachment && SAVE_INTENT.test(q)) {
-      thinkingActivity("files", "Saving your file…");
+      thinkingActivity("saving", "Saving " + attachment.name + " · " + (attachment.type || "File"));
       pendingAttachment = null;
       updateAttachChip();
       addToHistory([{ role: "user", text: q }], () => saveAttachedFile(attachment));
@@ -2867,11 +3471,41 @@ ${THEME_CSS}
       return;
     }
 
+    if (isWebSearchQuestion(q)) {
+      thinkingActivity("search", "Searching the web…");
+      addToHistory([{ role: "user", text: q }], () => runWebQuery(q));
+      return;
+    }
+
+    const subject = namedSubject(q);
+    const mode = classifyQuestion(q, subject && pageMentions(subject), previousSubject);
+    if (mode === "clarification" && !assistantContextToken) {
+      busy = false;
+      removeThinking();
+      addToHistory([{ role: "user", text: q }, { role: "note", kind: "muted",
+        text: "Which person, page, file, or saved memory do you mean?" }]);
+      return;
+    }
+
+    const explicitPage = !!(subject && pageMentions(subject)) ||
+      /\b(?:this|these|current|selected|highlighted)\s+(?:page|article|site|tab|website|screen|text|selection|video)\b|\bon (?:this|the) page\b/i.test(q) ||
+      !!(previousSubject && /^(?:what about (?:him|her|them)|[\p{L}-]+\?)[?!. ]*$/iu.test(q));
+    if (!attachment && !explicitPage && !isArticleHistoryQuestion(q) && isReadFileFollowup(q)) {
+      const selectedFile = lastReadFile;
+      thinkingActivity("page", "Reading the selected file…");
+      addToHistory([{ role: "user", text: q }], () => {
+        if (turn === queryTurn && panelOpen && location.href === url) answerFromFile(q, selectedFile);
+      });
+      return;
+    }
+
     // A file is attached: answer about it, unless the wording is clearly about saved memories
     // ("what did I read yesterday", "what PDF did I save"), which should still reach memory.
-    if (attachment && isAboutAttachment(q)) {
+    if (attachment && !explicitPage && !isFileRequest(q) && /\b(?:this|attached|attachment|it|inside)\b/i.test(q) && isAboutAttachment(q)) {
       thinkingActivity("page", "Reading your attached file…");
-      addToHistory([{ role: "user", text: q }], () => answerFromFile(q, attachment));
+      addToHistory([{ role: "user", text: q }], () => {
+        if (turn === queryTurn && panelOpen && location.href === url) answerFromFile(q, attachment);
+      });
       return;
     }
 
@@ -2879,27 +3513,102 @@ ${THEME_CSS}
     // If a file IS attached and we got here, the wording was memory-ish ("the last 3 files I
     // saved"), so it goes to memory - never to page mode, which would read the web page behind
     // the panel and answer from something the user isn't even asking about.
-    const mode = attachment ? "memory" : classifyQuestion(q);
-    thinkingActivity(...searchActivity(q, mode));
-    addToHistory([{ role: "user", text: q }], () => runQuery(q, mode));
+    if (mode !== 'memory') memoryTurns = [];
+    const scopedMemory = /\b(?:my\s+(?:saved\s+)?memor(?:y|ies)|saved\s+memor(?:y|ies)|(?:in|from|search|check)\s+(?:my\s+)?(?:memory|memories|vault))\b/i.test(q) ||
+      (/\b(?:saved|uploaded)\b/i.test(q) && /\b(?:files?|pdfs?|documents?|attachments?|pages?|articles?|videos?|records?)\b/i.test(q));
+    const scopedPage = mode === "unclear" || (mode === "page" && (!assistantContextToken || explicitPage));
+    if (!scopedMemory && !scopedPage) thinkingActivity("search", "Checking your request…");
+    else thinkingActivity(...searchActivity(q, scopedMemory ? "memory" : "page"));
+    queryInProgress = true;
+    const followUpSubject = /^(?:what about (?:him|her|them)|[\p{L}-]+\?)[?!. ]*$/iu.test(q) ? previousSubject : '';
+    addToHistory([{ role: 'user', text: q }], () => {
+      if (turn === queryTurn && panelOpen && location.href === url) runQuery(q, mode, subject || followUpSubject, turn, url);
+    });
   }
 
-  function runQuery(q, mode) {
-    const done = (items) => { busy = false; removeThinking(); addToHistory(items); };
+  function runQuery(q, mode, subject, turn, url) {
+    const current = () => turn === queryTurn && panelOpen && location.href === url;
+    if (!current()) return;
+    function acceptContext(data) {
+      if (current() && Object.prototype.hasOwnProperty.call(data || {}, "contextToken")) {
+        assistantContextToken = typeof data.contextToken === "string" && data.contextToken ? data.contextToken : null;
+      }
+    }
+    const done = items => {
+      if (!current()) return;
+      queryInProgress = false;
+      busy = false;
+      if (typeof panel !== "undefined" && panel) panel.setAttribute("aria-busy", "false");
+      removeThinking();
+      reactToItems(items);
+      addToHistory(items);
+    };
+    function retryFailure(res) {
+      if (!current()) return true;
+      if (res?.ok && res.data?.kind !== "model-unavailable" && res.data?.status !== "search_error" &&
+          (!res.data?.error || res.data?.status)) return false;
+      queryInProgress = false;
+      busy = false;
+      if (typeof panel !== "undefined" && panel) panel.setAttribute("aria-busy", "false");
+      removeThinking();
+      const card = el("div", "card error", res?.data?.status === "search_error" ? (res.data.message || "RaSh could not complete this search. Please try again.") :
+        res?.data?.kind === "model-unavailable" ? "Local model unavailable. Start Ollama and try again." :
+        /timed out|cancelled/i.test(res?.error || "") ? "Request timed out. Try again." : "RaSh is not connected to the desktop app. Open RaSh and try again.");
+      card.setAttribute("role", "status");
+      const retry = el("button", "btn", "Retry");
+      retry.addEventListener("click", () => {
+        if (busy || location.href !== url) return;
+        retry.disabled = true;
+        if (subject && mode === "page") pageTopic = {subject, url};
+        input.value = q;
+        submitQuestion();
+      });
+      card.appendChild(retry);
+      answerEl.appendChild(card);
+      setMascot(headerMascot, "error");
+      scrollToEnd();
+      return true;
+    }
 
-    if (mode === "memory") {
+    // Legacy classifier labels remain UI hints. Only an explicit evidence scope
+    // constrains the request; the server decides all other intent, including PDFs.
+    const memoryOnly = mode === "memory-only" ||
+      /\b(?:my\s+(?:saved\s+)?memor(?:y|ies)|saved\s+memor(?:y|ies)|(?:in|from|search|check)\s+(?:my\s+)?(?:memory|memories|vault))\b/i.test(q) ||
+      (/\b(?:saved|uploaded)\b/i.test(q) && /\b(?:files?|pdfs?|documents?|attachments?|pages?|articles?|videos?|records?)\b/i.test(q));
+    const contextToken = typeof assistantContextToken === "string" ? assistantContextToken : "";
+    const pageScope = mode === "unclear" || (mode === "page" && (!!subject || !contextToken ||
+      /\b(?:this|these|current|selected|highlighted)\s+(?:page|article|site|tab|website|screen|text|selection|video)\b|\bon (?:this|the) page\b/i.test(q)));
+    if (!memoryOnly && !pageScope) {
+      const requestId = ++streamRequestSeq;
+      pendingPageRequest = requestId; // the existing cancel message also aborts auto JSON requests
+      const turns = recentHistoryForServer().slice();
+      if (turns.at(-1)?.role === "user" && turns.at(-1).text?.trim() === q.trim()) turns.pop();
+      safeSend({ type: "RASH_QUERY", mode: "auto", question: q, history: turns, contextToken, requestId }, res => {
+        if (!current() || pendingPageRequest !== requestId) return;
+        pendingPageRequest = null;
+        if (res?.ok) acceptContext(res.data);
+        if (retryFailure(res)) return;
+        if (typeof noteServerResult === "function") noteServerResult(res);
+        if (res.data?.status === "no_match") followUpFor = q;
+        done(resultToItems(res));
+      });
+      return;
+    }
+    assistantContextToken = null; // an explicit page/memory scope cannot inherit a previous file selection
+    if (memoryOnly) {
       const requestId = ++streamRequestSeq;
       activeStreamRequestId = requestId;
-      const message = { type: "RASH_QUERY", question: q, history: recentHistoryForServer(), requestId: requestId };
-      // A list of saved files is answered from RaSh's records, not by searching the whole laptop
-      // ("memory-only" is the existing flag that skips the file finder in background.js)
-      if (isSavedFileList(q)) message.mode = "memory-only";
+      const message = { type: "RASH_QUERY", mode: 'memory-only', question: q, history: memoryTurns, requestId: requestId };
       safeSend(
         message,
         (res) => {
+          if (!current()) return;
+          if (res?.ok) acceptContext(res.data);
           noteServerResult(res);
           if (activeStreamRequestId === requestId) activeStreamRequestId = null;
           removeStreamingAnswer();
+          if (retryFailure(res)) return;
+          memoryTurns = [...memoryTurns, { role: 'user', text: q }, { role: 'assistant', text: (res.data?.sources || []).map(s => JSON.stringify(s.title)).join(', ') }].slice(-4);
           if (isNotFoundResult(res)) followUpFor = q;
           done(resultToItems(res));
         }
@@ -2914,24 +3623,39 @@ ${THEME_CSS}
       source_label: label, offer_memory: !!opts, question: opts ? q : ""
     }]);
 
-    if (pageNotReadable()) {
+    if (pageNotReadable() || isSensitiveUrl()) {
       cardOnly("I'm sorry, I can't read this page because it looks sensitive. Thank you for understanding.", "This page was not read");
       return;
     }
     const summaryIntent = isSummaryRequest(q);
-    const text = buildPageText(q, summaryIntent);
+    const text = scrubSensitive(buildPageText([subject, q].filter(Boolean).join(' '), summaryIntent));
     // A summary needs page text; a fact question is still sent, so the server can answer it from
     // general knowledge when the page has little or nothing to read
-    if (!text && summaryIntent) { cardOnly("I could not find that.", "From this page"); return; }
+    if (!text) { cardOnly("I couldn’t verify that from the available page, files, or saved memories.", "From this page"); return; }
 
+    if (!panelOpen) { busy = false; removeThinking(); return; }
+    const requestId = ++streamRequestSeq;
+    pendingPageRequest = requestId;
     safeSend(
-      { type: "RASH_QUERY", question: q, mode: "page", page: { title: document.title || "", url: location.href, text: text || "", summary: summaryIntent }, history: recentHistoryForServer() },
+      { type: "RASH_QUERY", requestId, question: q, mode: "page", page: { title: document.title || "", url: location.href, text, subject, summary: summaryIntent } },
       (res) => {
+        if (pendingPageRequest !== requestId) return;
+        pendingPageRequest = null;
+        if (res?.ok) acceptContext(res.data);
+        if (retryFailure(res)) return;
+        if (subject && res.data?.source === 'page' && res.data.found) pageTopic = {subject, url};
         noteServerResult(res);
+        // A file-intent query can originate from page mode, but background.js deliberately
+        // routes it to the local file finder before using the current page. Render that result
+        // directly instead of treating the file response as an old-server page response.
+        if (res && res.ok && res.kind === "file") {
+          done(resultToItems(res));
+          return;
+        }
         // Only a server that confirms it answered from the page (or, when the page didn't say, from
         // general knowledge) may answer; an old server would search memory
         const d = res && res.data;
-        if (res && res.ok && d && !d.error && d.source !== "page" && d.source !== "general") {
+        if (res && res.ok && d && !d.error && d.source !== "page") {
           cardOnly("Sorry, I could not answer from this page. Please restart the RaSh server so it has the latest update.", "This page was not answered");
           return;
         }
@@ -3052,13 +3776,18 @@ ${THEME_CSS}
 
   // The remembered choice, or Normal when there is none. Never asks.
   function chooseDestination(onChoose) {
+    let settled = false;
+    const timer = setTimeout(() => finish(null), 3000);
+    function finish(value) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      onChoose(value);
+    }
     try {
-      chrome.storage.local.get(CHOICE_KEY, (r) => {
-        const saved = !chrome.runtime.lastError && r ? r[CHOICE_KEY] : null;
-        onChoose(saved === "vault");
-      });
-    } catch (e) {
-      onChoose(false); // extension was reloaded and storage is unreachable: the default, Normal
+      chrome.storage.local.get(CHOICE_KEY, r => finish(chrome.runtime.lastError ? null : r?.[CHOICE_KEY] === "vault"));
+    } catch (_) {
+      finish(null);
     }
   }
 
@@ -3092,6 +3821,77 @@ ${THEME_CSS}
     return SENSITIVE_URL.test(location.hostname + location.pathname);
   }
 
+  // Page tracking is opt-in per site. A site rule is deliberately separate from the master
+  // RaSh switch so users can keep RaSh enabled without silently tracking every new tab.
+  const TRACKING_RULES_KEY = "rashTrackingRulesV1";
+  let oneTimeTrackingPage = '';
+  function trackingRule(host, done) {
+    try {
+      chrome.storage.local.get(TRACKING_RULES_KEY, (r) => {
+        const rules = r && r[TRACKING_RULES_KEY];
+        done(rules?.[host] === 'never' ? 'never' : rules?.[host] === 'always' || oneTimeTrackingPage === location.href ? 'always' : 'ask');
+      });
+    } catch (_) { done("ask"); }
+  }
+
+  function saveTrackingRule(host, rule) {
+    try {
+      chrome.storage.local.get(TRACKING_RULES_KEY, (r) => {
+        const rules = { ...(r && r[TRACKING_RULES_KEY] || {}) };
+        rules[host] = rule;
+        const keys = Object.keys(rules);
+        if (keys.length > 100) delete rules[keys[0]];
+        chrome.storage.local.set({ [TRACKING_RULES_KEY]: rules });
+      });
+    } catch (_) {}
+  }
+
+  function positionTrackingConsent() {
+    if (!consentEl?.classList.contains('tracking-consent')) return;
+    consentEl.hidden=false;consentEl.style.right='16px';consentEl.style.left='auto';consentEl.style.bottom='16px';consentEl.style.top='auto';
+    if(!panelOpen)return;
+    const p=panel.getBoundingClientRect(),c=consentEl.getBoundingClientRect();
+    if(p.left>=c.width+28){consentEl.style.right=(window.innerWidth-p.left+12)+'px';return;}
+    if(p.top>=c.height+28){consentEl.style.bottom=(window.innerHeight-p.top+12)+'px';return;}
+    if(window.innerHeight-p.bottom>=c.height+28){consentEl.style.top=(p.bottom+12)+'px';consentEl.style.bottom='auto';return;}
+    // Small viewports defer consent instead of covering the conversation.
+    consentEl.hidden=true;setStatus('Close the panel to review page tracking.');
+  }
+
+  function showTrackingConsent(onTrack, captureKey) {
+    closeConsent();
+    pendingCapture = { onTrack, captureKey };
+    consentEl = el("div", "consent tracking-consent");
+    consentEl.setAttribute("role", "dialog");
+    consentEl.setAttribute("aria-label", "Track this page");
+    consentEl.appendChild(el("div", "ctext", "Save pages from this site?"));
+    consentEl.appendChild(el("div", "fpath", "Only readable text is saved locally. Sensitive pages stay blocked."));
+    const row = el("div", "crow");
+    const choose = (action, label, rule) => {
+      const b = el("button", action === "track" ? "btn" : "btn ghost", label);
+      b.type='button';b.setAttribute('aria-label',label);
+      b.addEventListener("click", () => {
+        const data = pendingCapture;
+        pendingCapture = null;
+        closeConsent();
+        if (!data) return;
+        if (rule) saveTrackingRule(location.hostname, rule);
+        else if(action==='track')oneTimeTrackingPage=location.href;
+        if (action === "track") data.onTrack();
+        else { captureInFlight = ""; setStatus("This page was not tracked"); }
+      });
+      return b;
+    };
+    row.appendChild(choose("track", "Always track", "always"));
+    row.appendChild(choose("skip", "Never track", "never"));
+    row.appendChild(choose("track", "Allow this time"));
+    consentEl.appendChild(row);
+    shadow.appendChild(consentEl);
+    const previousFocus=shadow.activeElement;
+    consentEl.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();closeConsent();previousFocus?.focus();}});
+    positionTrackingConsent();if(!consentEl.hidden)row.querySelector('button')?.focus();
+  }
+
   // ---------- Google Search capture ----------
   // When RaSh is ON and you search on Google, it saves your query + top result titles.
   // This lets you ask "what was I researching about React hooks last Tuesday" and get a real answer.
@@ -3117,7 +3917,7 @@ ${THEME_CSS}
       }
 
       const content = [
-        "Source: " + location.href,
+        "Source: " + safeCaptureUrl(location.href),
         "Search Query: " + query.trim(),
         results.length > 0 ? "\nTop results:\n" + results.join("\n") : "",
       ].filter(Boolean).join("\n");
@@ -3144,10 +3944,6 @@ ${THEME_CSS}
 
   function capture() {
     if (!enabled) return;
-    if (Date.now() - pageEnteredAt < DWELL_MS) {
-      setTimeout(capture, DWELL_MS - (Date.now() - pageEnteredAt));
-      return;
-    }
     // Email sites are never saved and never asked about
     if (PRIVATE_HOSTS.some((p) => location.hostname === p || location.hostname.endsWith("." + p))) {
       setStatus("Not saved: private site");
@@ -3155,6 +3951,22 @@ ${THEME_CSS}
     }
     if (pendingCapture) return; // still waiting for an answer about another page
 
+    if (pageNotReadable() || isSensitiveUrl()) return;
+    const url = location.href;
+    function track() {
+      const wait = Math.max(0, DWELL_MS - (Date.now() - pageEnteredAt));
+      setTimeout(() => {
+        if (enabled && location.href === url && !pageNotReadable() && !isSensitiveUrl()) captureConsentedPage();
+      }, wait);
+    }
+    trackingRule(location.hostname, rule => {
+      if (!enabled || location.href !== url || pendingCapture || rule === "never") return;
+      if (rule === "always") track();
+      else showTrackingConsent(track, url);
+    });
+  }
+
+  function captureConsentedPage() {
     // Google Search: save the query + top results instead of the raw page DOM
     if (isGoogleSearch()) {
       captureGoogleSearch();
@@ -3170,15 +3982,8 @@ ${THEME_CSS}
     // Card numbers and one-time codes are stripped from the text before it ever leaves the page
     const payload = {
       title: scrubSensitive((document.title || location.hostname) + " (" + location.hostname + ")"),
-      content: "Source: " + location.href + "\n\n" + scrubSensitive(raw)
+      content: "Source: " + safeCaptureUrl(location.href) + "\n\n" + scrubSensitive(raw)
     };
-    // Login, payment, banking and pages containing password/card fields are never auto-captured.
-    if (isSensitiveUrl() || isSensitivePage()) {
-      setStatus("Not saved: sign-in or sensitive page");
-      return;
-    }
-    // Everywhere else: saved as Normal, silently. No prompt, no modal, no interaction.
-    // (Card numbers and one-time codes are still stripped from the text by scrubSensitive above.)
     sendCapture(payload, false, false, key);
   }
 
@@ -3230,6 +4035,7 @@ ${THEME_CSS}
   }
 
   function closeConsent() {
+    pendingCapture = null;
     pendingForm = null; // drop the collected data from memory
     if (consentEl) { consentEl.remove(); consentEl = null; }
   }
@@ -3438,7 +4244,7 @@ ${THEME_CSS}
         if (!/\bgender\b|\bsex\b/i.test(f.name + " " + signal)) continue;
         if (claimed.has("gender")) continue;
         const group = genderRadiosByName.get(f.name) || [f];
-        if (!profile.gender) continue;
+        if (!profile.gender || group.some((radio) => radio.checked)) continue;
         claimed.add("gender");
         plan.push({ field: null, category: "gender", value: profile.gender, fillGroup: group });
         continue;
@@ -3448,10 +4254,13 @@ ${THEME_CSS}
       if (!category && (f.tagName || "").toLowerCase() === "select") {
         category = guessDobSelectFromOptions(f);
       }
-      if (!category || claimed.has(category)) continue;
+      if (!category || claimed.has(category) || String(f.value || '').trim()) continue;
 
       const value = profile[category];
       if (!value) continue; // nothing saved for this category - don't offer it
+      if (category === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value).trim())) continue;
+      if (category === "phone" && (typeof value !== "string" || !/^\+?[\d ()-]+$/.test(value)
+          || !/^\d{7,15}$/.test(value.replace(/\D/g, "")))) continue;
 
       claimed.add(category);
       plan.push({ field: f, category, value });
@@ -3465,9 +4274,10 @@ ${THEME_CSS}
     for (const item of plan) {
       try {
         if (item.category === "gender" && item.fillGroup) {
-          if (fillGenderRadios(item.fillGroup, item.value)) filled++;
+          if (!item.fillGroup.some((radio) => radio.checked) && fillGenderRadios(item.fillGroup, item.value)) filled++;
           continue;
         }
+        if (String(item.field.value || '').trim()) continue;
         if ((item.field.tagName || "").toLowerCase() === "select" && item.category === "gender") {
           if (fillGenderSelect(item.field, item.value)) filled++;
           continue;
@@ -3516,8 +4326,16 @@ ${THEME_CSS}
       </div>
     `;
 
-    bannerShadow.querySelector(".fill").addEventListener("click", () => {
-      const filled = applyAutofillPlan(plan);
+    bannerShadow.querySelector(".fill").addEventListener("click", async (event) => {
+      if (!event.isTrusted) return;
+      if ((await privacySettings()).autofillEnabled !== true) return;
+      if (!enabled || isPrivateHost(location.hostname) || isSensitiveUrl() || form.querySelector('input[type="password"]')) return;
+      const current = plan.filter(item => {
+        const fields = item.fillGroup || [item.field];
+        return fields.every(f => f.form === form && !f.disabled && !f.readOnly && isVisible(f)
+          && !isNeverAutofillField(autofillFieldSignal(f), f.type, f.getAttribute('autocomplete')));
+      });
+      const filled = applyAutofillPlan(current);
       bannerShadow.querySelector(".msg").textContent = filled > 0 ? `Filled ${filled} field${filled === 1 ? "" : "s"}.` : "Could not fill those fields.";
       bannerShadow.querySelector(".fill").remove();
       bannerShadow.querySelector(".dismiss").textContent = "Close";
@@ -3547,7 +4365,8 @@ ${THEME_CSS}
     });
   }
 
-  function startAutofillWhenReady() {
+  async function startAutofillWhenReady() {
+    if ((await privacySettings()).autofillEnabled !== true) return;
     safeSend({ type: "RASH_AUTOFILL_PROFILE" }, (res) => {
       if (!res || !res.ok || !res.data) return;
       const profile = res.data;
@@ -3568,11 +4387,43 @@ ${THEME_CSS}
   setTimeout(startAutofillWhenReady, 1500);
 
   // ---------- Smart profile learning ----------
-  // The mirror image of autofill: when the user fills a form THEMSELVES and submits it, quietly
-  // learn from what they typed so next time RaSh can offer to fill it. Same classifier, same
-  // safety exclusions as autofill itself - a field RaSh would never fill is also one it never reads.
+  // The mirror image of autofill: when the user fills a normal form and submits it, offer an
+  // explicit choice before any value is stored. Password, payment, banking and private pages
+  // are excluded before this function can run.
   const AUTOFILL_LOW_CONFIDENCE_VALUES = new Set(["test", "asdf", "xxxx", "123"]);
   const capturedFormsForLearning = new WeakSet();
+
+  function showAutofillSaveConsent(learned) {
+    closeConsent();
+    const fields = learned.slice(0, 20).map((item) => ({ label: item.field, value: item.value }));
+    consentEl = el("div", "consent");
+    consentEl.setAttribute("role", "dialog");
+    consentEl.setAttribute("aria-label", "Save autofill information");
+    consentEl.appendChild(el("div", "ctext", "Save these details for future autofill?"));
+    consentEl.appendChild(el("div", "fpath", fields.map((f) => f.label + ": " + f.value).join(" · ").slice(0, 260)));
+    const row = el("div", "crow");
+    const finish = (mode) => {
+      const data = fields.slice();
+      closeConsent();
+      if (mode === "none") return;
+      if (mode === "vault") {
+        safeSend({ type: "RASH_SAVE_FORM", fields: data, is_sensitive: true }, (res) => {
+          setStatus(res && res.ok ? "Saved to Vault" : "Could not save to Vault");
+        });
+        return;
+      }
+      let remaining = data.length;
+      data.forEach((item) => safeSend({ type: "RASH_AUTOFILL_LEARN", field: item.label, value: item.value }, (res) => {
+        if (--remaining === 0) setStatus("Saved for future autofill");
+      }));
+    };
+    const add = (label, cls, mode) => { const b = el("button", cls, label); b.addEventListener("click", () => finish(mode)); return b; };
+    row.appendChild(add("Save for autofill", "btn", "profile"));
+    row.appendChild(add("Save to Vault", "btn ghost", "vault"));
+    row.appendChild(add("Don’t save", "btn ghost", "none"));
+    consentEl.appendChild(row);
+    shadow.appendChild(consentEl);
+  }
 
   function captureFormForLearning(form) {
     if (!enabled || isPrivateHost(location.hostname) || isSensitiveUrl()) return;
@@ -3624,6 +4475,7 @@ ${THEME_CSS}
       if (!category || claimed.has(category)) continue;
 
       let value = (f.value || "").trim();
+      if (scrubSensitive(value) !== value) continue;
       if (category === "gender" && (f.tagName || "").toLowerCase() === "select") {
         const t = value.toLowerCase();
         value = /\bmale\b/.test(t) && !/female/.test(t) ? "male" : /\bfemale\b/.test(t) ? "female" : /\bother\b|non-binary/.test(t) ? "other" : "";
@@ -3634,10 +4486,7 @@ ${THEME_CSS}
       learned.push({ field: category, value });
     }
 
-    // Fire-and-forget, one message per field - no UI, no notification, nothing shown to the user
-    for (const item of learned) {
-      try { safeSend({ type: "RASH_AUTOFILL_LEARN", field: item.field, value: item.value }, () => {}); } catch (e) {}
-    }
+    if (learned.length > 0) showAutofillSaveConsent(learned);
   }
 
   document.addEventListener("submit", (e) => {
@@ -3646,10 +4495,8 @@ ${THEME_CSS}
     }
   }, true);
 
-  window.addEventListener("beforeunload", () => {
-    if (!enabled) return;
-    try { document.querySelectorAll("form").forEach((form) => captureFormForLearning(form)); } catch (e) {}
-  });
+  // Do not inspect forms during navigation. Reading a form just because a tab is closing is
+  // surprising and made the old silent-learning path possible.
 
   // ---------- Wiring ----------
   toggleBtn.addEventListener("click", () => {
@@ -3674,7 +4521,11 @@ ${THEME_CSS}
           render();
         } // else: a delayed echo of an older change this tab has already moved past — ignore it
       }
-      if (changes[CHAT_KEY]) renderHistory(changes[CHAT_KEY].newValue);
+      if (changes[CHAT_KEY]) {
+        const list = changes[CHAT_KEY].newValue;
+        if (!Array.isArray(list) || list.length === 0) resetConversationContext();
+        renderHistory(list);
+      }
       if (changes[CHARACTER_KEY]) applyCharacterAnimated(changes[CHARACTER_KEY].newValue);
       if (SpeechRecognitionCtor && changes[WAKE_ENABLED_KEY]) {
         const on = changes[WAKE_ENABLED_KEY].newValue === true;
@@ -3690,7 +4541,7 @@ ${THEME_CSS}
     enabled = !!(res && res.enabled);
     render();
     // If already ON, capture this page shortly after it loads
-    if (enabled) setTimeout(capture, 4000);
+    if (enabled) capture();
   });
 
   // Single-page apps change the address without reloading: capture the new page too (only while ON)
@@ -3698,6 +4549,9 @@ ${THEME_CSS}
   setInterval(() => {
     if (location.href === lastHref) return;
     lastHref = location.href;
+    pageTopic = null;
+    if (busy && panelOpen) closePanel();
+    if (pendingCapture) closeConsent();
     pageEnteredAt = Date.now();
     captureInFlight = "";
     if (enabled) setTimeout(capture, 2500); // capture() checks the switch again before saving
