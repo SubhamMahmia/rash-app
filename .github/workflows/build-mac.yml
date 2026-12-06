@@ -33,7 +33,12 @@ jobs:
         run: npm ci
 
       - name: Test current code
-        run: npm test
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee "$RUNNER_TEMP/rash-tests.log" || {
+            node -e 'const fs=require("fs");const text=fs.readFileSync(process.env.RUNNER_TEMP+"/rash-tests.log","utf8");const lines=text.split("\n");for(let i=0;i<lines.length;i++){if(/not ok|error:|failureType:/.test(lines[i]))console.log("::error::"+lines.slice(Math.max(0,i-1),i+14).join(" | ").replaceAll("%","%25"));}'
+            exit 1
+          }
 
       - name: Download and verify OCR data
         run: |
