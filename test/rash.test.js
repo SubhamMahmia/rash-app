@@ -1636,7 +1636,7 @@ test('desktop companion forwards a changed state once, preserves reduced motion 
 
 test('greeting claims serialize across panels and survive a worker restart for one hour',async()=>{
   const vm=require('node:vm'),source=fs.readFileSync(path.join(ROOT,'extension/background.js'),'utf8'),storage={};let now=7200000;
-  const snippet=source.slice(source.indexOf('let welcomeQueue='),source.indexOf('\n',source.indexOf('}\n',source.indexOf('function claimWelcome()')))+1);
+  const snippet=source.slice(source.indexOf('let welcomeQueue='),source.indexOf('\nfunction updateChat',source.indexOf('function claimWelcome()')));
   const boot=()=>{const context={Date:{now:()=>now},chrome:{storage:{local:{get:async()=>({...storage}),set:async v=>Object.assign(storage,v)}}}};vm.runInNewContext(snippet,context);return context;};
   const first=boot();assert.deepEqual(await Promise.all([first.claimWelcome(),first.claimWelcome()]),[true,false]);
   assert.equal(await boot().claimWelcome(),false);now+=60*60*1000;assert.equal(await boot().claimWelcome(),true);

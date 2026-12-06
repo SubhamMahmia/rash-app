@@ -1010,7 +1010,6 @@ ${THEME_CSS}
       lastWelcomeInMemory=Date.now();
       sunnyReact("greet");
       sunnySay("Hi, how are you doing?");
-      speakSunnyText("Hi, how are you doing?", { greeting: true });
     };
     try {
       safeSend({type:'RASH_CLAIM_GREETING'},res=>finish(res?.ok===true&&res.welcome===true));
