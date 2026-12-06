@@ -569,6 +569,9 @@ ${THEME_CSS}
       }
       .consent .ctext { margin-bottom: 12px; }
       .consent .crow { display: flex; flex-wrap: wrap; gap: 8px; }
+      .consent.options-popover { max-height: min(720px, calc(100vh - 32px)); overflow-y: auto; scrollbar-width: thin; }
+      .consent.options-popover > .crow:first-child { margin-bottom: 8px; }
+      .consent.options-popover > .crow:first-child .ctext { margin: 0; font-weight: 700; font-size: 16px; }
       .consent.tracking-consent { width: 360px; padding: 18px; border: 1px solid var(--rs-tab-ring); }
       .tracking-consent .ctext { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
       .tracking-consent .fpath { color: var(--rs-text2); font-size: 12px; margin-bottom: 14px; }
@@ -2973,6 +2976,7 @@ ${THEME_CSS}
   function openSettings() {
     closeSettings();
     settingsEl = el("div", "consent");
+    settingsEl.classList.add("options-popover");
     settingsEl.setAttribute("role", "dialog");
     settingsEl.setAttribute("aria-label", "RaSh options");
     const settingsTitle = el("div", "crow");
