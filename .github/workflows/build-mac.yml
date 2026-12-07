@@ -3,12 +3,20 @@ name: Build RaSh macOS
 on:
   workflow_dispatch:
   push:
+    branches: [build/macos-latest-20261206]
     tags:
       - 'v*'
 
 jobs:
   build-mac:
-    runs-on: macos-13
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, arch: arm64 }
+          - { runner: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -18,20 +26,94 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build unsigned Mac installer
+      - name: Test current code
+        id: tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee "$RUNNER_TEMP/rash-tests.log" || {
+            node -e 'const fs=require("fs");const text=fs.readFileSync(process.env.RUNNER_TEMP+"/rash-tests.log","utf8");const lines=text.split("\n");for(let i=0;i<lines.length;i++){if(/not ok|error:|failureType:/.test(lines[i]))console.log("::error::"+lines.slice(Math.max(0,i-1),i+14).join(" | ").replaceAll("%","%25"));}'
+            exit 1
+          }
+
+      - name: Record test result
+        if: always()
+        run: |
+          mkdir -p dist
+          cp "$RUNNER_TEMP/rash-tests.log" dist/TEST-RESULTS.txt
+          echo 'Repository test outcome: ${{ steps.tests.outcome }}' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download and verify OCR data
+        run: |
+          set -euo pipefail
+          mkdir -p tessdata
+          curl --fail --location --retry 3 https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz -o tessdata/eng.traineddata.gz
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/hin.traineddata -o tessdata/hin.traineddata
+          gunzip tessdata/eng.traineddata.gz
+          npm run provision:ocr
+
+      - name: Build locally signed Mac installer
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npm run dist:mac
+        run: npm run dist:mac -- --${{ matrix.arch }} --publish never '-c.mac.identity=-' '-c.mac.hardenedRuntime=false' '-c.artifactName=RaSh-${version}-mac-${arch}-beta2.${ext}'
+
+      - name: Verify app signature and packaged server startup
+        run: |
+          set -euo pipefail
+          export RASH_PACKAGED_APP="$(find dist -maxdepth 3 -name RaSh.app -type d | head -1)"
+          test -n "$RASH_PACKAGED_APP"
+          codesign --verify --deep --strict --verbose=2 "$RASH_PACKAGED_APP"
+          codesign --display --verbose=2 "$RASH_PACKAGED_APP" 2>&1 | tee dist/SIGNATURE.txt
+          node <<'NODE'
+          const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
+          const { spawn } = require('child_process');
+          (async () => {
+            const app = path.resolve(process.env.RASH_PACKAGED_APP);
+            const data = fs.mkdtempSync(path.join(os.tmpdir(), 'rash-packaged-'));
+            const listener = net.createServer();
+            await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
+            const port = listener.address().port;
+            await new Promise(resolve => listener.close(resolve));
+            const child = spawn(path.join(app, 'Contents/MacOS/RaSh'), [path.join(app, 'Contents/Resources/app.asar/server.js')], {
+              cwd: data, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+              env: {...process.env, ELECTRON_RUN_AS_NODE:'1', RASH_TEST_MODE:'1', RASH_DESKTOP:'1', RASH_PORT:String(port), RASH_USER_DATA_DIR:data, RASH_DB_PATH:path.join(data,'rash.db'), RASH_OCR_DATA_DIR:path.join(app,'Contents/Resources/tessdata')}
+            });
+            let logs=''; child.stdout.on('data', x => logs+=x); child.stderr.on('data', x => logs+=x);
+            try {
+              await new Promise((resolve,reject) => {
+                const timer=setTimeout(()=>reject(Error('Startup timeout: '+logs)),45000);
+                child.once('error', e=>{clearTimeout(timer);reject(e)});
+                child.once('exit', c=>{clearTimeout(timer);reject(Error('Startup exit '+c+': '+logs))});
+                child.on('message', m=>{if(m?.type==='rash-ready'){clearTimeout(timer);resolve()}});
+              });
+              const response=await fetch('http://127.0.0.1:'+port+'/');
+              if(response.status!==200 || !(await response.text()).includes('RaSh')) throw Error('Dashboard response failed');
+              fs.writeFileSync('dist/STARTUP-VERIFICATION.txt','Packaged Mac server started, SQLite initialized, dashboard returned HTTP 200.\n');
+            } finally { child.kill(); }
+          })().catch(e=>{console.error('::error::'+e.stack.replaceAll('\n',' | '));process.exitCode=1});
+          NODE
+
+      - name: Verify disk image
+        run: |
+          hdiutil verify dist/*.dmg
+          shasum -a 256 dist/*.dmg > dist/SHA256SUMS.txt
+          git rev-parse HEAD > dist/BUILD-COMMIT.txt
 
       - name: Upload RaSh DMG
         uses: actions/upload-artifact@v4
         with:
-          name: RaSh-macOS
-          path: dist/*.dmg
+          name: RaSh-mac-${{ matrix.arch }}-beta2
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS.txt
+            dist/BUILD-COMMIT.txt
+            dist/TEST-RESULTS.txt
+            dist/SIGNATURE.txt
+            dist/STARTUP-VERIFICATION.txt
           if-no-files-found: error
