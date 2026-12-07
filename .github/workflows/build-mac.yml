@@ -74,7 +74,7 @@ jobs:
           const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
           const { spawn } = require('child_process');
           (async () => {
-            const app = process.env.RASH_PACKAGED_APP;
+            const app = path.resolve(process.env.RASH_PACKAGED_APP);
             const data = fs.mkdtempSync(path.join(os.tmpdir(), 'rash-packaged-'));
             const listener = net.createServer();
             await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
