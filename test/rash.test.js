@@ -1636,6 +1636,42 @@ test('tracking offers exactly three keyboard-accessible choices and one-time con
   context.panelOpen=false;context.positionTrackingConsent();assert.equal(context.consentEl.hidden,false);
 });
 
+test('site privacy rules prioritize deny, apply to subdomains and never broaden to parents', () => {
+  const vm = require('node:vm');
+  const source = fs.readFileSync(path.join(ROOT, 'extension/content.js'), 'utf8');
+  const rules = { 'example.com': 'always', 'private.example.com': 'never', 'sub.other.test': 'always' };
+  const storage = { rashTrackingRulesV1: rules };
+  const context = {
+    location: { hostname: 'example.com', href: 'https://example.com/page' },
+    chrome: { storage: { local: {
+      get: (key, done) => done({ [key]: storage[key] }),
+      set: value => Object.assign(storage, value),
+    } } },
+  };
+  vm.runInNewContext(source.slice(source.indexOf('  const TRACKING_RULES_KEY'), source.indexOf('  // ---------- Google Search capture')), context);
+  const ruleFor = host => {
+    let rule;
+    context.trackingRule(host, result => { rule = result; });
+    return rule;
+  };
+  assert.equal(ruleFor('example.com'), 'always');
+  assert.equal(ruleFor('docs.example.com'), 'always');
+  assert.equal(ruleFor('private.example.com'), 'never');
+  assert.equal(ruleFor('deep.private.example.com'), 'never');
+  assert.equal(ruleFor('other.test'), 'ask', 'a child site approval must not approve its parent');
+  assert.equal(ruleFor('example.com.attacker.test'), 'ask', 'suffix spoofing must not bypass site decisions');
+});
+
+test('privacy control center is declared and defaults to visible, without enabling capture', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'extension/manifest.json'), 'utf8'));
+  assert.equal(manifest.options_page, 'options.html');
+  const options = fs.readFileSync(path.join(ROOT, 'extension/options.js'), 'utf8');
+  assert.match(options, /data\.rashEnabled === true/);
+  assert.match(options, /data\[VISIBLE_KEY\] !== false/);
+  assert.match(options, /RASH_SET_STATE/);
+  assert.match(options, /rashTrackingRulesV1/);
+});
+
 test('desktop companion forwards a changed state once, preserves reduced motion and never replays a finished reaction on polling',async()=>{
   const h=await desktopHarness({},true);h.children[0].emit('message',{type:'rash-ready',port:3000});
   assert.equal(h.intervals.length,1);await h.intervals[0]();await h.intervals[0]();
