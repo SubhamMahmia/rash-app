@@ -1,4 +1,5 @@
-const { app, BrowserWindow, dialog, shell } = require('electron');
+const { app, BrowserWindow, dialog, shell, Menu } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -12,6 +13,55 @@ let win;
 let companion;
 let companionSyncTimer;
 let lastCompanionSnapshot = '';
+let showSunny = false; // Safe first-run default: no always-on-top widget.
+let sunnyMenuItem;
+function sunnyPreferencePath() {
+  return path.join(app.getPath('userData'), 'desktop-preferences.json');
+}
+function readSunnyPreference() {
+  try {
+    const data = JSON.parse(fs.readFileSync(sunnyPreferencePath(), 'utf8'));
+    return data && data.showSunny === true;
+  } catch (_) { return false; }
+}
+function setSunnyVisible(visible) {
+  showSunny = visible === true;
+  try {
+    const filename = sunnyPreferencePath();
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+    fs.writeFileSync(filename, JSON.stringify({ showSunny }) + '\\n', { mode: 0o600 });
+  } catch (_) {
+    // Visibility still changes for this session if the settings file is unwritable.
+  }
+  if (sunnyMenuItem) sunnyMenuItem.checked = showSunny;
+  if (showSunny) {
+    if (dashboardUrl) showCompanion();
+  } else if (companion && !companion.isDestroyed()) {
+    companion.close();
+  }
+}
+function installDesktopMenu() {
+  if (!Menu || typeof Menu.buildFromTemplate !== 'function') return;
+  const menu = Menu.buildFromTemplate([
+    { label: 'RaSh', submenu: [
+      { label: 'Show RaSh window', click: () => {
+        if (!dashboardUrl) return;
+        if (win && !win.isDestroyed()) {
+          if (typeof win.show === 'function') win.show();
+          win.focus();
+        } else showDashboard();
+      } },
+      { label: 'Show Sunny floating assistant', type: 'checkbox', checked: showSunny,
+        click: item => setSunnyVisible(item.checked) },
+      { type: 'separator' }, { role: 'quit' },
+    ] },
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' },
+      { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }] },
+  ]);
+  sunnyMenuItem = menu.items?.[0]?.submenu?.items?.find(item => item.type === 'checkbox');
+  Menu.setApplicationMenu(menu);
+}
 const DEFAULT_PORT = 3000;
 const preferredPort = Number(process.env.RASH_PORT) || DEFAULT_PORT;
 const STARTUP_PORTS = [...new Set([preferredPort, 43173, 43174])];
@@ -103,7 +153,7 @@ function showDashboard() {
   }
   win.loadURL(dashboardUrl).catch(() => {});
   win.focus();
-  showCompanion();
+  if (showSunny) showCompanion();
 }
 
 function showCompanion() {
@@ -146,6 +196,8 @@ function showCompanion() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(() => {
+  showSunny = readSunnyPreference();
+  installDesktopMenu();
   app.on('activate', showDashboard);
   app.on('second-instance', showDashboard);
   // Start only when the user opens RaSh. A hidden login launch can race with the
