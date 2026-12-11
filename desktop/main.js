@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, shell } = require('electron');
+const { app, BrowserWindow, dialog, shell, Menu, globalShortcut } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -92,6 +92,48 @@ function scheduleServerRestart() {
   }, delay);
 }
 
+function focusRaSh() {
+  if (!dashboardUrl) return;
+  if (!win || win.isDestroyed()) {
+    showDashboard();
+    return;
+  }
+  if (typeof win.isMinimized === 'function' && win.isMinimized()) win.restore();
+  if (typeof win.show === 'function') win.show();
+  win.focus();
+}
+
+function installDesktopControls() {
+  // The desktop shell has native commands even though its contents are web-rendered.
+  if (Menu && typeof Menu.buildFromTemplate === 'function') {
+    const template = [
+      ...(process.platform === 'darwin' ? [{ label: 'RaSh', submenu: [
+        { role: 'about' }, { type: 'separator' }, { role: 'hide' },
+        { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
+      ] }] : []),
+      { label: 'File', submenu: [
+        { label: 'Show RaSh', accelerator: 'CmdOrCtrl+Shift+Space', click: focusRaSh },
+        { type: 'separator' }, { role: 'quit' },
+      ] },
+      { label: 'Edit', submenu: [
+        { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
+        { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
+      ] },
+      { label: 'View', submenu: [
+        { role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
+      ] },
+      { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'close' }] },
+    ];
+    Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  }
+  // A global shortcut lets people bring RaSh forward from any other app.
+  // Failure (e.g. another application owns the shortcut) is not fatal.
+  if (globalShortcut && typeof globalShortcut.register === 'function') {
+    try { globalShortcut.register('CommandOrControl+Shift+Space', focusRaSh); }
+    catch (_) { /* RaSh remains available from the taskbar/Dock. */ }
+  }
+}
+
 function showDashboard() {
   if (!dashboardUrl) return;
   if (!win || win.isDestroyed()) {
@@ -151,11 +193,13 @@ else app.whenReady().then(() => {
   // Start only when the user opens RaSh. A hidden login launch can race with the
   // desktop shortcut and make the visible app report a misleading port conflict.
   app.setLoginItemSettings({ openAtLogin: false, openAsHidden: false });
+  installDesktopControls();
   startServer();
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('before-quit', () => {
   quitting = true;
+  if (globalShortcut && typeof globalShortcut.unregisterAll === 'function') globalShortcut.unregisterAll();
   if (restartTimer) clearTimeout(restartTimer);
   if (companionSyncTimer) clearInterval(companionSyncTimer);
   if (server && !server.killed) server.kill();
