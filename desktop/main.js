@@ -29,7 +29,7 @@ function setSunnyVisible(visible) {
   try {
     const filename = sunnyPreferencePath();
     fs.mkdirSync(path.dirname(filename), { recursive: true });
-    fs.writeFileSync(filename, JSON.stringify({ showSunny }) + '\\n', { mode: 0o600 });
+    fs.writeFileSync(filename, JSON.stringify({ showSunny }), { mode: 0o600 });
   } catch (_) {
     // Visibility still changes for this session if the settings file is unwritable.
   }
