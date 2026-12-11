@@ -1,0 +1,42 @@
+name: RaSh retrieval diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/retrieval-diagnostics]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  retrieval:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Download reviewed OCR fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tessdata
+          curl --fail --location --retry 3 https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz -o tessdata/eng.traineddata.gz
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/hin.traineddata -o tessdata/hin.traineddata
+          gunzip -f tessdata/eng.traineddata.gz
+          npm run provision:ocr
+      - name: Run PDF and intent evaluations
+        run: node scripts/retrieval-diagnostics.js --out=retrieval-reports
+      - name: Preserve evidence for failed cases
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: retrieval-diagnostics-${{ matrix.os }}
+          path: retrieval-reports/
+          if-no-files-found: warn
