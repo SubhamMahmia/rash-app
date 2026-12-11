@@ -2,7 +2,7 @@ name: RaSh Windows validation
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/release-baseline]
+    branches: [main, fix/release-baseline, beta/sunny-optional-first-run]
   pull_request:
     branches: [main]
 permissions:
@@ -52,7 +52,7 @@ jobs:
           git rev-parse HEAD | Set-Content dist/BUILD-COMMIT.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: RaSh-Windows-x64-unsigned-beta
+          name: RaSh-Windows-first-user-beta-Sunny-optional
           path: |
             dist/*.exe
             dist/SHA256SUMS.txt
