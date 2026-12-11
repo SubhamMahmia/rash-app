@@ -67,6 +67,7 @@ async function desktopHarness(env = {}, companionSupport = false) {
   const children = [], ports = [], urls = [], errors = [], notices = [], dataPaths = [];
   let quits = 0;
   const intervals=[],companionScripts=[],activity={state:'success',animated:false};
+  const shortcuts = new Map(); let unregistered = false; let applicationMenu = null;
   Object.assign(app, { requestSingleInstanceLock: () => true, whenReady: () => Promise.resolve(),
     setLoginItemSettings() {}, getPath: () => '/synthetic', quit: () => quits++ });
   class Window {
@@ -78,7 +79,10 @@ async function desktopHarness(env = {}, companionSupport = false) {
   }
   const modules = {
     path,
-    electron: { app, BrowserWindow: Window, dialog: {
+    electron: { app, BrowserWindow: Window,
+      globalShortcut: { register: (key, fn) => (shortcuts.set(key, fn), true), unregisterAll: () => { unregistered = true; shortcuts.clear(); } },
+      Menu: { buildFromTemplate: template => template, setApplicationMenu: menu => { applicationMenu = menu; } },
+      dialog: {
       showErrorBox: (...args) => errors.push(args),
       showMessageBox: async (_, options) => notices.push(options),
     }},
@@ -96,7 +100,8 @@ async function desktopHarness(env = {}, companionSupport = false) {
     setInterval:fn=>{intervals.push(fn);return 1;},clearInterval(){},
   });
   await new Promise(setImmediate);
-  return { app, children, ports, urls, errors, notices, dataPaths, intervals,companionScripts,activity,get quits() { return quits; } };
+  return { app, children, ports, urls, errors, notices, dataPaths, intervals,companionScripts,activity,shortcuts,
+    get applicationMenu() { return applicationMenu; }, get unregistered() { return unregistered; }, get quits() { return quits; } };
 }
 
 test('desktop uses the preferred port and waits for its own child before opening', async () => {
@@ -109,6 +114,21 @@ test('desktop uses the preferred port and waits for its own child before opening
   h.app.emit('second-instance');
   assert.deepEqual(h.urls, Array(2).fill('http://127.0.0.1:47853/'));
   assert.equal(h.notices.length, 0);
+});
+
+test('desktop provides native menu and keyboard summon without loading another server', async () => {
+  const h = await desktopHarness();
+  assert.ok(h.applicationMenu.some(item => item.label === 'File'));
+  const summon = h.shortcuts.get('CommandOrControl+Shift+Space');
+  assert.equal(typeof summon, 'function');
+  summon();
+  assert.deepEqual(h.urls, []);
+  h.children[0].emit('message', { type: 'rash-ready', port: 3000 });
+  summon();
+  assert.equal(h.urls.length, 1);
+  assert.equal(h.ports.length, 1);
+  h.app.emit('before-quit');
+  assert.equal(h.unregistered, true);
 });
 
 test('desktop skips an occupied port, keeps its data path, and warns Chrome is disconnected', async () => {
@@ -1634,6 +1654,42 @@ test('tracking offers exactly three keyboard-accessible choices and one-time con
   open();let escaped=false;context.consentEl.handlers.keydown({key:'Escape',preventDefault(){escaped=true;}});assert.equal(escaped,true);assert.equal(context.consentEl,null);
   context.panelOpen=true;context.panel={getBoundingClientRect:()=>({left:16,top:10,bottom:790})};open();assert.equal(context.consentEl.hidden,true,'defer the prompt if there is no space outside the panel');
   context.panelOpen=false;context.positionTrackingConsent();assert.equal(context.consentEl.hidden,false);
+});
+
+test('site privacy rules prioritize deny, apply to subdomains and never broaden to parents', () => {
+  const vm = require('node:vm');
+  const source = fs.readFileSync(path.join(ROOT, 'extension/content.js'), 'utf8');
+  const rules = { 'example.com': 'always', 'private.example.com': 'never', 'sub.other.test': 'always' };
+  const storage = { rashTrackingRulesV1: rules };
+  const context = {
+    location: { hostname: 'example.com', href: 'https://example.com/page' },
+    chrome: { storage: { local: {
+      get: (key, done) => done({ [key]: storage[key] }),
+      set: value => Object.assign(storage, value),
+    } } },
+  };
+  vm.runInNewContext(source.slice(source.indexOf('  const TRACKING_RULES_KEY'), source.indexOf('  // ---------- Google Search capture')), context);
+  const ruleFor = host => {
+    let rule;
+    context.trackingRule(host, result => { rule = result; });
+    return rule;
+  };
+  assert.equal(ruleFor('example.com'), 'always');
+  assert.equal(ruleFor('docs.example.com'), 'always');
+  assert.equal(ruleFor('private.example.com'), 'never');
+  assert.equal(ruleFor('deep.private.example.com'), 'never');
+  assert.equal(ruleFor('other.test'), 'ask', 'a child site approval must not approve its parent');
+  assert.equal(ruleFor('example.com.attacker.test'), 'ask', 'suffix spoofing must not bypass site decisions');
+});
+
+test('privacy control center is declared and defaults to visible, without enabling capture', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'extension/manifest.json'), 'utf8'));
+  assert.equal(manifest.options_page, 'options.html');
+  const options = fs.readFileSync(path.join(ROOT, 'extension/options.js'), 'utf8');
+  assert.match(options, /data\.rashEnabled === true/);
+  assert.match(options, /data\[VISIBLE_KEY\] !== false/);
+  assert.match(options, /RASH_SET_STATE/);
+  assert.match(options, /rashTrackingRulesV1/);
 });
 
 test('desktop companion forwards a changed state once, preserves reduced motion and never replays a finished reaction on polling',async()=>{
