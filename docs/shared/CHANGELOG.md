@@ -1,0 +1,3 @@
+# Reconstructed changelog
+2026-12-06 repository-wide history includes: security safeguards/default-off integrations (5359719), capture identity and keyword indexing (9c874be), obsolete code removal (98f8efc), grounded retrieval/companion (3f42c9b), greeting fix (d6a4bcd), persistent site permissions (98772c7/e263a98), file follow-up context (19a0235), companion/date parsing (aebc3a7), general answers/settings (0071df1), touch-friendly settings (21437fc). These are commit titles, not independent test evidence.
+2026-12-11: documentation recovery and branch audit; no application changes. Add dated entries with PR, tests and remaining issues as work proceeds.
