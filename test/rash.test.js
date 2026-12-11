@@ -67,18 +67,33 @@ async function desktopHarness(env = {}, companionSupport = false) {
   const children = [], ports = [], urls = [], errors = [], notices = [], dataPaths = [];
   let quits = 0;
   const intervals=[],companionScripts=[],activity={state:'success',animated:false};
+  let menu = null;
+  let pref = env.RASH_TEST_SUNNY_PREF === '1' ? '{"showSunny":true}' : null;
   Object.assign(app, { requestSingleInstanceLock: () => true, whenReady: () => Promise.resolve(),
     setLoginItemSettings() {}, getPath: () => '/synthetic', quit: () => quits++ });
   class Window {
     webContents = { setWindowOpenHandler() {} };
     constructor(){if(companionSupport)this.webContents.executeJavaScript=async code=>{if(code.startsWith('({state:'))return activity;companionScripts.push(code);};}
     loadURL(url) { urls.push(url); return Promise.resolve(); }
-    isDestroyed() { return false; }
+    isDestroyed() { return this.closed === true; }
+    close() { this.closed = true; }
     focus() {}
   }
   const modules = {
     path,
-    electron: { app, BrowserWindow: Window, dialog: {
+    fs: {
+      readFileSync() { if (pref == null) throw Error('ENOENT'); return pref; },
+      mkdirSync() {},
+      writeFileSync(_, contents) { pref = contents; },
+    },
+    electron: { app, BrowserWindow: Window, Menu: {
+      buildFromTemplate(items) {
+        return { items: items.map(item => ({
+          ...item, submenu: item.submenu ? { items: item.submenu.map(x => ({...x})) } : undefined,
+        })) };
+      },
+      setApplicationMenu(next) { menu = next; },
+    }, dialog: {
       showErrorBox: (...args) => errors.push(args),
       showMessageBox: async (_, options) => notices.push(options),
     }},
@@ -96,7 +111,8 @@ async function desktopHarness(env = {}, companionSupport = false) {
     setInterval:fn=>{intervals.push(fn);return 1;},clearInterval(){},
   });
   await new Promise(setImmediate);
-  return { app, children, ports, urls, errors, notices, dataPaths, intervals,companionScripts,activity,get quits() { return quits; } };
+  return { app, children, ports, urls, errors, notices, dataPaths, intervals,companionScripts,activity,
+    get menu() { return menu; }, get pref() { return pref; }, get quits() { return quits; } };
 }
 
 test('desktop uses the preferred port and waits for its own child before opening', async () => {
@@ -109,6 +125,20 @@ test('desktop uses the preferred port and waits for its own child before opening
   h.app.emit('second-instance');
   assert.deepEqual(h.urls, Array(2).fill('http://127.0.0.1:47853/'));
   assert.equal(h.notices.length, 0);
+});
+
+test('Sunny stays hidden on first launch and can be enabled or disabled persistently', async () => {
+  const h = await desktopHarness({}, true);
+  h.children[0].emit('message', { type: 'rash-ready', port: 3000 });
+  assert.equal(h.intervals.length, 0, 'floating companion must not launch without opt-in');
+  const toggle = h.menu.items[0].submenu.items.find(item => item.label === 'Show Sunny floating assistant');
+  assert.equal(toggle.checked, false);
+  toggle.click({ checked: true });
+  assert.equal(h.intervals.length, 1, 'enabling Sunny opens companion sync');
+  assert.match(h.pref, /"showSunny":true/);
+  toggle.click({ checked: false });
+  assert.match(h.pref, /"showSunny":false/);
+  assert.equal(toggle.checked, false);
 });
 
 test('desktop skips an occupied port, keeps its data path, and warns Chrome is disconnected', async () => {
@@ -1637,7 +1667,7 @@ test('tracking offers exactly three keyboard-accessible choices and one-time con
 });
 
 test('desktop companion forwards a changed state once, preserves reduced motion and never replays a finished reaction on polling',async()=>{
-  const h=await desktopHarness({},true);h.children[0].emit('message',{type:'rash-ready',port:3000});
+  const h=await desktopHarness({RASH_TEST_SUNNY_PREF:'1'},true);h.children[0].emit('message',{type:'rash-ready',port:3000});
   assert.equal(h.intervals.length,1);await h.intervals[0]();await h.intervals[0]();
   assert.equal(h.companionScripts.length,1);assert.match(h.companionScripts[0],/"animated":false/);
   h.activity.state='thinking';await h.intervals[0]();assert.equal(h.companionScripts.length,2);
