@@ -1,0 +1,23 @@
+name: Native desktop regression tests
+on:
+  push:
+    branches: [feat/native-desktop-controls]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Provision OCR data
+        run: npm run provision:ocr
+      - name: Test desktop and retrieval regression suite
+        run: npm test
