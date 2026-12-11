@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RaSh — Privacy Control Center</title>
+  <link rel="stylesheet" href="options.css">
+  <script src="options.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><span class="eyebrow">RaSh Desktop + Chrome</span><h1>Privacy Control Center</h1><p>Decide what RaSh remembers, which sites stay private, and whether its Chrome assistant appears on pages. Rules stay in this browser profile.</p></header>
+    <section aria-labelledby="capture-title">
+      <h2 id="capture-title">Capture</h2>
+      <label class="toggle"><span><strong>Save permitted browsing activity</strong><small>Master switch. When off, no new browser pages should be saved. Existing saved memories are not deleted.</small></span><input id="capture-enabled" type="checkbox"></label>
+      <p class="hint">Even when on, unlisted sites require your approval. Sensitive websites remain blocked.</p>
+    </section>
+    <section aria-labelledby="visibility-title">
+      <h2 id="visibility-title">Appearance</h2>
+      <label class="toggle"><span><strong>Show RaSh on webpages</strong><small>Hide or show the floating assistant. Hiding it does NOT pause permitted capture.</small></span><input id="widget-visible" type="checkbox" checked></label>
+      <p class="hint">You can reopen this page through Chrome → Extensions → RaSh → Extension options.</p>
+    </section>
+    <section aria-labelledby="sites-title">
+      <h2 id="sites-title">Website rules</h2>
+      <p class="hint">Blocked sites take priority. A rule also applies to that site's subdomains. Private banking and sensitive pages stay blocked even if you select Allow.</p>
+      <form id="site-form">
+        <label for="site-host">Website domain</label>
+        <div class="formrow"><input id="site-host" type="text" placeholder="example.com" autocomplete="off" required maxlength="253"><select id="site-rule" aria-label="Site capture rule"><option value="never">Never track</option><option value="always">Allow tracking</option></select><button type="submit">Save rule</button></div>
+      </form>
+      <div id="site-rules" aria-live="polite"></div>
+    </section>
+    <section aria-labelledby="limits-title">
+      <h2 id="limits-title">What these controls don't do</h2>
+      <p>Changing a rule stops future capture after Chrome tabs update; it does <strong>not erase existing saved pages</strong>. Local folders, Gmail, microphone, cloud AI and file permissions are managed separately in RaSh Desktop → Privacy and permissions.</p>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
