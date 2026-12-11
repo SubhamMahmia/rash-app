@@ -4019,13 +4019,13 @@ ${THEME_CSS}
 
     if (pageNotReadable() || isSensitiveUrl()) return;
     const url = location.href;
-    function track() {
+    function track(approvedThisTime = false) {
       const wait = Math.max(0, DWELL_MS - (Date.now() - pageEnteredAt));
       setTimeout(() => {
         if (enabled && location.href === url && !pageNotReadable() && !isSensitiveUrl()) {
           // Recheck a rule that may have been revoked while the dwell timer ran.
           trackingRule(location.hostname, currentRule => {
-            if (currentRule === 'always' && enabled && location.href === url) captureConsentedPage();
+            if ((currentRule === 'always' || (approvedThisTime && currentRule !== 'never')) && enabled && location.href === url) captureConsentedPage();
           });
         }
       }, wait);
@@ -4033,7 +4033,7 @@ ${THEME_CSS}
     trackingRule(location.hostname, rule => {
       if (!enabled || location.href !== url || pendingCapture || rule === "never") return;
       if (rule === "always") track();
-      else showTrackingConsent(track, url);
+      else showTrackingConsent(() => track(true), url);
     });
   }
 
