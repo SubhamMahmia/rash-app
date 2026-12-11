@@ -3071,6 +3071,15 @@ ${THEME_CSS}
     voiceRow.appendChild(sunnyVoiceSwitch);
     settingsEl.appendChild(voiceRow);
 
+    const privacyCenterButton = el('button', 'btn ghost', 'Open Privacy Control Center');
+    privacyCenterButton.type = 'button';
+    privacyCenterButton.setAttribute('aria-label', 'Manage website allow and block rules and RaSh visibility');
+    privacyCenterButton.addEventListener('click', () => {
+      try { chrome.runtime.openOptionsPage(); }
+      catch (_) { setStatus('Open RaSh extension options from Chrome Extensions.'); }
+    });
+    settingsEl.appendChild(privacyCenterButton);
+
     const trackingSettings=el('div','fpath','Site tracking choices are stored only on this device.');
     settingsEl.appendChild(trackingSettings);
     const trackingOwner=settingsEl;
@@ -3864,6 +3873,7 @@ ${THEME_CSS}
   // Page tracking is opt-in per site. A site rule is deliberately separate from the master
   // RaSh switch so users can keep RaSh enabled without silently tracking every new tab.
   const TRACKING_RULES_KEY = "rashTrackingRulesV1";
+  const WIDGET_VISIBLE_KEY = 'rashWidgetVisibleV1';
   let oneTimeTrackingPage = '';
   const trackingRuleCache = new Map();
   function trackingHostKey(host) {
@@ -3875,8 +3885,12 @@ ${THEME_CSS}
     try {
       chrome.storage.local.get(TRACKING_RULES_KEY, (r) => {
         const rules = r && r[TRACKING_RULES_KEY];
-        const rule = rules?.[key] || rules?.[host] || Object.entries(rules || {})
-          .find(([savedHost]) => key.endsWith('.' + savedHost) || savedHost.endsWith('.' + key))?.[1];
+        // Match a configured domain and its subdomains, never an unrelated parent.
+        // Deny takes precedence over allow, including conflicting nested rules.
+        const applicable = Object.entries(rules || {})
+          .filter(([savedHost]) => key === savedHost || key.endsWith('.' + savedHost))
+          .map(([,value]) => value);
+        const rule = applicable.includes('never') ? 'never' : applicable.includes('always') ? 'always' : 'ask';
         const result = rule === 'never' ? 'never' : rule === 'always' || oneTimeTrackingPage === location.href ? 'always' : 'ask';
         trackingRuleCache.set(key, result);
         done(result);
@@ -4008,7 +4022,12 @@ ${THEME_CSS}
     function track() {
       const wait = Math.max(0, DWELL_MS - (Date.now() - pageEnteredAt));
       setTimeout(() => {
-        if (enabled && location.href === url && !pageNotReadable() && !isSensitiveUrl()) captureConsentedPage();
+        if (enabled && location.href === url && !pageNotReadable() && !isSensitiveUrl()) {
+          // Recheck a rule that may have been revoked while the dwell timer ran.
+          trackingRule(location.hostname, currentRule => {
+            if (currentRule === 'always' && enabled && location.href === url) captureConsentedPage();
+          });
+        }
       }, wait);
     }
     trackingRule(location.hostname, rule => {
@@ -4573,6 +4592,14 @@ ${THEME_CSS}
           render();
         } // else: a delayed echo of an older change this tab has already moved past — ignore it
       }
+      if (changes[TRACKING_RULES_KEY]) {
+        trackingRuleCache.clear();
+        oneTimeTrackingPage = '';
+        if (pendingCapture) closeConsent();
+      }
+      if (changes[WIDGET_VISIBLE_KEY]) {
+        host.style.display = changes[WIDGET_VISIBLE_KEY].newValue === false ? 'none' : '';
+      }
       if (changes[CHAT_KEY]) {
         const list = changes[CHAT_KEY].newValue;
         if (!Array.isArray(list) || list.length === 0) resetConversationContext();
@@ -4611,6 +4638,12 @@ ${THEME_CSS}
 
   render();
   document.documentElement.appendChild(host);
+  // Visibility does not affect capture permissions. Chrome options remains reachable if hidden.
+  try {
+    chrome.storage.local.get(WIDGET_VISIBLE_KEY, values => {
+      host.style.display = values?.[WIDGET_VISIBLE_KEY] === false ? 'none' : '';
+    });
+  } catch (_) {}
 
   // Login pages and single-page apps often rebuild the DOM; put the widget back if it gets removed
   let reattachTimer = null;
