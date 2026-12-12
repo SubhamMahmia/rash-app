@@ -133,6 +133,28 @@ test('desktop provides native menu and keyboard summon without loading another s
   assert.equal(h.unregistered, true);
 });
 
+test('desktop control center removes marketing entry and serves working navigation assets', async () => {
+  const page = await fetch(base + '/');
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /id="view-app"/);
+  assert.match(html, /src="desktop-shell.js"/);
+  assert.match(html, /href="desktop-shell.css"/);
+  assert.doesNotMatch(html, /id="view-landing"|Try RaSh locally|id="modal-auth"/);
+  for (const [route, expected] of [
+    ['/desktop-shell.js', 'rash-panel-websites'],
+    ['/desktop-shell.css', 'rash-desktop-sidebar']
+  ]) {
+    const result = await fetch(base + route);
+    assert.equal(result.status, 200, route);
+    assert.match(await result.text(), new RegExp(expected));
+  }
+  const shell = fs.readFileSync(path.join(ROOT,'desktop-shell.js'),'utf8');
+  assert.doesNotThrow(() => new Function(shell));
+  for (const section of ['home','assistant','memory','applications','websites','files','privacy','settings'])
+    assert.ok(shell.includes("['" + section + "'"), section);
+});
+
 test('desktop skips an occupied port, keeps its data path, and warns Chrome is disconnected', async () => {
   const h = await desktopHarness();
   h.children[0].emit('exit', 98);
