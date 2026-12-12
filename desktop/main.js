@@ -241,9 +241,9 @@ else app.whenReady().then(() => {
   });
   ipcMain.handle('rash:desktop-detection-reset', event => {
     if (!trustedDashboard(event)) return { ok: false };
-    permissionRuntime.reset();
+    const ok = permissionRuntime.reset() === true;
     if (applicationDetectionItem) applicationDetectionItem.checked = false;
-    return { ok: true, enabled: false };
+    return { ok, enabled: false };
   });
   installDesktopControls();
   startServer();
