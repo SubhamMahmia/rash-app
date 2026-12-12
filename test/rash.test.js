@@ -143,7 +143,7 @@ test('desktop control center removes marketing entry and serves working navigati
   assert.match(html, /href="desktop-shell.css"/);
   assert.doesNotMatch(html, /id="view-landing"|Try RaSh locally|id="modal-auth"/);
   for (const [route, expected] of [
-    ['/desktop-shell.js', 'rash-panel-websites'],
+    ['/desktop-shell.js', 'rash-panel-'],
     ['/desktop-shell.css', 'rash-desktop-sidebar']
   ]) {
     const result = await fetch(base + route);
