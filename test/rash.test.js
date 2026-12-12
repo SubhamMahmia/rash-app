@@ -79,6 +79,7 @@ async function desktopHarness(env = {}, companionSupport = false) {
   }
   const modules = {
     path,
+    './permission-runtime': { createPermissionRuntime: () => ({ enable: value => value, reset() {}, stop() {} }) },
     electron: { app, BrowserWindow: Window,
       globalShortcut: { register: (key, fn) => (shortcuts.set(key, fn), true), unregisterAll: () => { unregistered = true; shortcuts.clear(); } },
       Menu: { buildFromTemplate: template => template, setApplicationMenu: menu => { applicationMenu = menu; } },
@@ -88,6 +89,7 @@ async function desktopHarness(env = {}, companionSupport = false) {
     }},
     child_process: { spawn(_, args, options) {
       const child = new EventEmitter();
+      child.kill = () => { child.killed = true; };
       children.push(child);
       ports.push(Number(options.env.RASH_PORT));
       dataPaths.push(options.env.RASH_DB_PATH);
@@ -1694,6 +1696,8 @@ test('privacy control center is declared and defaults to visible, without enabli
 
 test('desktop companion forwards a changed state once, preserves reduced motion and never replays a finished reaction on polling',async()=>{
   const h=await desktopHarness({},true);h.children[0].emit('message',{type:'rash-ready',port:3000});
+  assert.equal(h.intervals.length,0,'Sunny is hidden by default');
+  h.applicationMenu.find(item=>item.label==='View').submenu.find(item=>item.label==='Show Sunny').click({checked:true});
   assert.equal(h.intervals.length,1);await h.intervals[0]();await h.intervals[0]();
   assert.equal(h.companionScripts.length,1);assert.match(h.companionScripts[0],/"animated":false/);
   h.activity.state='thinking';await h.intervals[0]();assert.equal(h.companionScripts.length,2);

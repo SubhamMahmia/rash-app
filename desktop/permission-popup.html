@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RaSh · Application permission</title><link rel="stylesheet" href="permission-popup.css"></head>
+<body><main aria-labelledby="heading">
+<p class="brand">RaSh · YOUR PERMISSION</p>
+<h1 id="heading">Allow access to this application?</h1>
+<p id="app"></p><p id="path"></p>
+<p>RaSh detected only the executable path and process identity. No application text has been read.</p>
+<p id="availability"></p>
+<div class="choices">
+<button data-mode="always_allow">Always Allow<span>Remember this choice for text access</span></button>
+<button data-mode="never_allow">Never Allow<span>Block text access until you reset permissions</span></button>
+<button data-mode="only_this_time">Only This Time<span>Until you switch apps, pause, or exit RaSh</span></button>
+<button data-mode="always_ask">Always Ask<span>Keep blocked; ask on the next app activation</span></button>
+</div>
+<p class="foot">Closing this window grants nothing. Detection starts off each time you open RaSh.</p>
+<button id="dismiss" data-mode="dismiss">Not now</button>
+<p id="error" role="status"></p>
+</main><script src="permission-popup.js"></script></body></html>
