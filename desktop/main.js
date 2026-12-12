@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, shell, Menu, globalShortcut } = require('electron');
+const { app, BrowserWindow, dialog, shell, Menu, globalShortcut, ipcMain } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -153,7 +153,8 @@ function installDesktopControls() {
 function showDashboard() {
   if (!dashboardUrl) return;
   if (!win || win.isDestroyed()) {
-    win = new BrowserWindow({ width: 1200, height: 800, title: 'RaSh' });
+    win = new BrowserWindow({ width: 1200, height: 800, minWidth: 780, minHeight: 550, title: 'RaSh',
+      webPreferences: { preload: path.join(__dirname, 'workspace-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
       return { action: 'deny' };
@@ -218,6 +219,32 @@ else app.whenReady().then(() => {
       if (applicationDetectionItem) applicationDetectionItem.checked = false;
     });
   }
+  // Only the RaSh dashboard renderer can request these narrow, explicit actions.
+  const trustedDashboard = (event) => {
+    try {
+      const expected = new URL(dashboardUrl);
+      const actual = new URL(event.sender.getURL());
+      return !event.sender.isDestroyed() && event.sender === win?.webContents &&
+        actual.origin === expected.origin && actual.pathname === '/';
+    } catch (_) { return false; }
+  };
+  ipcMain.handle('rash:desktop-detection-status', event => {
+    if (!trustedDashboard(event)) return { enabled: false, unavailable: true };
+    return { enabled: applicationDetectionItem?.checked === true, unavailable: process.platform !== 'win32' };
+  });
+  ipcMain.handle('rash:desktop-detection-set', (event, enabled) => {
+    if (!trustedDashboard(event) || typeof enabled !== 'boolean' || process.platform !== 'win32')
+      return { enabled: false, unavailable: true };
+    const actual = permissionRuntime.enable(enabled);
+    if (applicationDetectionItem) applicationDetectionItem.checked = actual;
+    return { enabled: actual, unavailable: false };
+  });
+  ipcMain.handle('rash:desktop-detection-reset', event => {
+    if (!trustedDashboard(event)) return { ok: false };
+    permissionRuntime.reset();
+    if (applicationDetectionItem) applicationDetectionItem.checked = false;
+    return { ok: true, enabled: false };
+  });
   installDesktopControls();
   startServer();
 });
