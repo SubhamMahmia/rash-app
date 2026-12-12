@@ -159,7 +159,8 @@ function showDashboard() {
       return { action: 'deny' };
     });
   }
-  win.loadURL(dashboardUrl).catch(() => {});
+  // Desktop opens the workspace, not the marketing landing page.
+  win.loadURL(dashboardUrl + '?desktop=1').catch(() => {});
   win.focus();
   if (showSunny) showCompanion();
 }

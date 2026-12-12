@@ -869,7 +869,9 @@ if (btnSimulate) {
 // ==============================================================================
 // 8. APP STATE, AUTH, & SECURE VAULT LOGIC
 // ==============================================================================
-let isAuthenticated = localStorage.getItem('rash_user_authenticated') === 'true';
+// UI-only desktop routing. This flag is NOT an authentication or capture permission boundary.
+const isDesktopWorkspace = new URLSearchParams(window.location.search).get('desktop') === '1';
+let isAuthenticated = isDesktopWorkspace || localStorage.getItem('rash_user_authenticated') === 'true';
 let currentUser = localStorage.getItem('rash_user_name') || 'Member';
 let allRecords = [];
 let activeCategory = 'All';
@@ -1104,7 +1106,7 @@ async function initializeCapturePreferences() {
 initializeCapturePreferences();
 
 function syncView() {
-  if (isAuthenticated) {
+  if (isAuthenticated || isDesktopWorkspace) {
     if (viewLanding) viewLanding.classList.add('hidden');
     if (viewApp) viewApp.classList.remove('hidden');
     if (userWelcomeLabel) {
@@ -1178,7 +1180,7 @@ if (document.getElementById('form-auth')) {
 
 if (document.getElementById('btn-signout')) {
   document.getElementById('btn-signout').addEventListener('click', () => {
-    isAuthenticated = false;
+    isAuthenticated = isDesktopWorkspace;
     isVaultUnlocked = false;
     releaseVaultToken();
     document.getElementById('autofill-card').open = false;
