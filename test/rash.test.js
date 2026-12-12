@@ -81,6 +81,7 @@ async function desktopHarness(env = {}, companionSupport = false) {
     path,
     './permission-runtime': { createPermissionRuntime: () => ({ enable: value => value, reset() {}, stop() {} }) },
     electron: { app, BrowserWindow: Window,
+      ipcMain: { handle() {} },
       globalShortcut: { register: (key, fn) => (shortcuts.set(key, fn), true), unregisterAll: () => { unregistered = true; shortcuts.clear(); } },
       Menu: { buildFromTemplate: template => template, setApplicationMenu: menu => { applicationMenu = menu; } },
       dialog: {
@@ -114,7 +115,7 @@ test('desktop uses the preferred port and waits for its own child before opening
   assert.deepEqual(h.urls, []);
   h.children[0].emit('message', { type: 'rash-ready', port: 47853 });
   h.app.emit('second-instance');
-  assert.deepEqual(h.urls, Array(2).fill('http://127.0.0.1:47853/'));
+  assert.deepEqual(h.urls, Array(2).fill('http://127.0.0.1:47853/?desktop=1'));
   assert.equal(h.notices.length, 0);
 });
 
@@ -163,7 +164,7 @@ test('desktop skips an occupied port, keeps its data path, and warns Chrome is d
   assert.deepEqual(h.urls, []);
   h.children[1].emit('message', { type: 'rash-ready', port: 43173 });
   h.app.emit('second-instance');
-  assert.deepEqual(h.urls, Array(2).fill('http://127.0.0.1:43173/'));
+  assert.deepEqual(h.urls, Array(2).fill('http://127.0.0.1:43173/?desktop=1'));
   assert.equal(h.dataPaths[0], h.dataPaths[1]);
   assert.match(h.notices[0].message, /Chrome is not connected/);
   assert.equal(h.notices.length, 1);
