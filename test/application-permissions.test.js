@@ -10,7 +10,8 @@ function fixture({ rows = [], failLoad = false, failSave = false, read } = {}) {
   const store = { load() { if (failLoad) throw Error(); return rows; }, save(value) { if (failSave) throw Error(); rows = value; } };
   const controller = new ApplicationPermissions({
     store, probe: async () => foreground, prompt: value => { prompt = value; },
-    closePrompt() {}, ownPopupFocused: () => popup, onError: () => errors++,
+    closePrompt() {}, ownPopupFocused: () => popup, ownProcess: pid => pid === process.pid || pid === 34567,
+    onError: () => errors++,
     connectors: { [id]: { read: async current => { reads++; assert.equal(current.session,'98765:123'); return read ? read() : 'synthetic text'; } } }
   });
   return { controller, store, foreground(value) { foreground = value; }, popup(value) { popup = value; },
@@ -44,7 +45,7 @@ test('switch, termination, PID reuse and dismissal reject stale grants', async (
 });
 test('popup focus preserves a pending choice but cannot authorize content reads', async () => {
   const f=fixture();f.controller.enable(true);await f.controller.tick();
-  f.foreground({...app,pid:process.pid});f.popup(true);
+  f.foreground({...app,pid:34567});f.popup(true);
   assert.equal(await f.controller.decide(f.prompt,'only_this_time'),true);
   assert.equal(await f.capture(),false);assert.equal(f.reads,0);
   f.foreground(app);assert.equal(await f.capture(),true);

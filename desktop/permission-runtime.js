@@ -17,6 +17,8 @@ function createPermissionRuntime({ app, BrowserWindow, ipcMain, safeStorage, scr
   const controller = new ApplicationPermissions({
     store: encryptedRuleStore(path.join(app.getPath('userData'), 'application-permissions.bin'), safeStorage),
     probe: () => readForeground({ ignorePid: -1 }),
+    ownProcess: pid => pid === process.pid || [popup].some(window =>
+      window && !window.isDestroyed() && window.webContents.getOSProcessId?.() === pid),
     ownPopupFocused: () => !!popup && !popup.isDestroyed() && popup.isFocused(),
     closePrompt,
     onError: () => dialog.showErrorBox('Application access is blocked', 'RaSh could not load or save encrypted permissions. Detection stays off. Resolve the storage problem and restart RaSh.'),
@@ -28,7 +30,7 @@ function createPermissionRuntime({ app, BrowserWindow, ipcMain, safeStorage, scr
       const window = popup = new BrowserWindow({
         width, height, x: Math.round(area.x + (area.width - width) / 2),
         y: Math.round(area.y + (area.height - height) / 2),
-        title: 'RaSh · Application permission', show: false, resizable: false,
+        title: 'RaSh � Application permission', show: false, resizable: false,
         minimizable: false, maximizable: false, alwaysOnTop: true, autoHideMenuBar: true,
         webPreferences: { preload: path.join(__dirname, 'permission-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
       });

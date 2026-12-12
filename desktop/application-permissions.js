@@ -4,11 +4,13 @@ const { PermissionEngine, normalizeIdentity } = require('./permission-engine');
 // Detection is identity metadata only. Readers must be explicitly registered;
 // a grant never creates or enables an OS content reader.
 class ApplicationPermissions {
-  constructor({ probe, store, prompt, closePrompt = () => {}, ownPopupFocused = () => false, onError = () => {}, connectors = {} }) {
+  constructor({ probe, store, prompt, closePrompt = () => {}, ownPopupFocused = () => false,
+    ownProcess = pid => pid === process.pid, onError = () => {}, connectors = {} }) {
     this.probe = probe;
     this.prompt = prompt;
     this.closePrompt = closePrompt;
     this.ownPopupFocused = ownPopupFocused;
+    this.ownProcess = ownProcess;
     this.onError = onError;
     this.connectors = connectors;
     this.version = 0;
@@ -50,8 +52,10 @@ class ApplicationPermissions {
     if (version !== this.version || observation !== this.observation || !this.engine.enabled) return null;
     // The permission popup is our own window, not a newly activated external app.
     // This exception is only for deciding the displayed request, never capture.
-    if (raw?.pid === process.pid && this.ownPopupFocused()) return { popup: true };
-    if (raw?.pid === process.pid) raw = null;
+    if (raw && this.ownProcess(raw.pid)) {
+      if (this.ownPopupFocused()) return { popup: true };
+      raw = null;
+    }
     const identity = normalizeIdentity(raw);
     if (identity) this.engine.supported.set(identity.appId, new Set(['text']));
     const epoch = this.engine.epoch;
