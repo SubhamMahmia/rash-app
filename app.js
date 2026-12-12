@@ -871,7 +871,7 @@ if (btnSimulate) {
 // ==============================================================================
 // UI-only desktop routing. This flag is NOT an authentication or capture permission boundary.
 const isDesktopWorkspace = new URLSearchParams(window.location.search).get('desktop') === '1';
-let isAuthenticated = isDesktopWorkspace || localStorage.getItem('rash_user_authenticated') === 'true';
+let isAuthenticated = true; // Local workspace is always available; not a security boundary.
 let currentUser = localStorage.getItem('rash_user_name') || 'Member';
 let allRecords = [];
 let activeCategory = 'All';
@@ -1114,9 +1114,6 @@ function syncView() {
       userWelcomeLabel.textContent = displayName ? `Welcome back, ${displayName}` : 'Welcome back';
     }
     fetchRecords();
-  } else {
-    if (viewLanding) viewLanding.classList.remove('hidden');
-    if (viewApp) viewApp.classList.add('hidden');
   }
 }
 
