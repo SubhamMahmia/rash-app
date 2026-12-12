@@ -83,6 +83,55 @@
     '<p><strong>To enable detection:</strong> use the native RaSh window menu <strong>Privacy → Detect Windows applications</strong>. To pause, uncheck that menu item.</p>' +
     '<p><strong>To revoke saved decisions:</strong> use <strong>Privacy → Reset application permissions and pause</strong>.</p><p class="rash-inline-note">App permission choices do not enable Chrome capture.</p>';
   appPanel.append(appBox);
+  const appActions = document.createElement('div');
+  appActions.className = 'rash-action-row';
+  appActions.innerHTML = '<button type="button" id="rash-detection-toggle" disabled>Checking Windows integration…</button>' +
+    '<button type="button" id="rash-app-reset" disabled>Reset app permissions</button>' +
+    '<span id="rash-app-status" role="status" aria-live="polite"></span>';
+  appBox.append(appActions);
+  const appToggle = document.getElementById('rash-detection-toggle');
+  const appReset = document.getElementById('rash-app-reset');
+  const appStatus = document.getElementById('rash-app-status');
+  async function readAppDetection() {
+    if (!window.rashDesktop?.getDetectionStatus) {
+      appStatus.textContent='Windows app detection is unavailable in this session.';
+      appToggle.textContent='Unavailable';
+      return;
+    }
+    try {
+      const state = await window.rashDesktop.getDetectionStatus();
+      if (state.unavailable) throw Error('Windows app detection unavailable');
+      appToggle.disabled=false;
+      appReset.disabled=false;
+      appToggle.textContent=state.enabled ? 'Pause application detection' : 'Enable application detection';
+      appToggle.dataset.enabled=String(state.enabled);
+      appStatus.textContent=state.enabled ? 'Detecting app identities only. No native text is captured.' : 'Detection paused.';
+    } catch (_) {
+      appToggle.disabled=true; appReset.disabled=true;
+      appToggle.textContent='Detection unavailable';
+      appStatus.textContent='Use the RaSh Privacy menu to inspect permissions.';
+    }
+  }
+  appToggle.addEventListener('click', async () => {
+    appToggle.disabled=true;
+    try {
+      const state=await window.rashDesktop.setDetectionEnabled(appToggle.dataset.enabled!=='true');
+      if (state.unavailable) throw Error('Detection unavailable');
+    } catch (_) { appStatus.textContent='Could not change detection.'; }
+    await readAppDetection();
+  });
+  appReset.addEventListener('click', async () => {
+    if (!window.confirm('Reset all saved Windows application decisions and stop detection?')) return;
+    appReset.disabled=true;
+    try {
+      const result=await window.rashDesktop.resetApplicationPermissions();
+      if (!result.ok) throw Error('Permission reset failed; detection remains paused.');
+      appStatus.textContent='App permissions reset.';
+    } catch (error) { appStatus.textContent=error.message; }
+    await readAppDetection();
+  });
+  readAppDetection();
+
 
   const websites=panels.get('websites'), files=panels.get('files');
   const siteBox=document.createElement('div');siteBox.className='rash-control-card';
@@ -152,6 +201,7 @@
     document.getElementById('rash-section-title').textContent=data[2];
     document.getElementById('rash-section-description').textContent=data[3];
     main.scrollTop=0;
+    if (key==='applications') readAppDetection();
     if ((key==='websites'||key==='files')&&!document.activeElement?.matches('textarea'))refresh();
   }
   shell.addEventListener('click',event=>{
