@@ -71,7 +71,7 @@ function startServer() {
         startServer();
         return;
       }
-      dialog.showErrorBox('RaSh could not start', 'All of RaSh's local connection ports are busy. Close the other server and reopen RaSh.');
+      dialog.showErrorBox('RaSh could not start', 'All local RaSh connection ports are busy. Close the other server and reopen RaSh.');
       app.quit();
       return;
     }
