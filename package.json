@@ -44,12 +44,14 @@
       { "from": "tessdata/hin.traineddata", "to": "tessdata/hin.traineddata" }
     ],
     "files": [
-      "desktop/main.js",
-      "desktop/companion.html",
+      "desktop/**/*",
       "server.js",
       "extension/manifest.json",
       "extension/background.js",
       "extension/content.js",
+      "extension/options.html",
+      "extension/options.css",
+      "extension/options.js",
       "extension/assets/**/*",
       "index.html",
       "app.js",

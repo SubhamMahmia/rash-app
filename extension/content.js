@@ -4059,10 +4059,9 @@ ${THEME_CSS}
   }
 
   // ---------- Form consent ----------
-  // When RaSh is ON and a form is submitted, the field labels and values are read into a variable in this
-  // page only. Nothing is sent anywhere until the user clicks one of the buttons in the panel below.
+  // Form submission opens a prompt without reading field values. Read only after an explicit choice.
   const SECRET_FIELD = /\bpass(word|wd|code)?\b|passwd|card|cc-|ccnum|cvv|cvc|csc|otp|one.?time|verification.?code|\bpin\b|security.?code|expir/i;
-  let pendingForm = null; // { fields: [{label, value}] } - lives in page memory only
+  let pendingForm = null; // DOM reference only; no copied values before consent
   let consentEl = null;
 
   function fieldLabel(f) {
@@ -4111,9 +4110,9 @@ ${THEME_CSS}
     if (consentEl) { consentEl.remove(); consentEl = null; }
   }
 
-  function showConsent(fields) {
+  function showConsent(form) {
     closeConsent();
-    pendingForm = { fields: fields };
+    pendingForm = { form, url: location.href };
     consentEl = el("div", "consent");
     consentEl.setAttribute("role", "dialog");
     consentEl.setAttribute("aria-label", "Save form information");
@@ -4125,7 +4124,10 @@ ${THEME_CSS}
         const data = pendingForm;
         closeConsent();
         if (sensitive === null || !data) return; // "Don't save": do nothing at all
-        safeSend({ type: "RASH_SAVE_FORM", fields: data.fields, is_sensitive: sensitive === "vault" }, (res) => {
+        if (!enabled || location.href !== data.url || !data.form.isConnected || isPrivateHost(location.hostname)) return;
+        const fields = collectForm(data.form);
+        if (!fields) return;
+        safeSend({ type: "RASH_SAVE_FORM", fields, is_sensitive: sensitive === "vault" }, (res) => {
           if (res && res.ok) setStatus(sensitive === "vault" ? "Saved to Vault" : "Saved to RaSh");
           else if (res && res.reason === "private") setStatus("Not saved: private site");
           else setStatus("Could not save the form");
@@ -4140,14 +4142,13 @@ ${THEME_CSS}
     shadow.appendChild(consentEl);
   }
 
-  // Capture phase: read the values before the page's own handlers can clear or send them
+  // Ask before reading values. Navigation or a cleared form intentionally loses this opportunity.
   document.addEventListener("submit", (e) => {
     if (!enabled || isPrivateHost(location.hostname)) return;
     const form = e.target;
     if (!form || form.tagName !== "FORM") return;
     try {
-      const fields = collectForm(form);
-      if (fields) showConsent(fields);
+      showConsent(form);
     } catch (err) {}
   }, true);
 
@@ -4562,7 +4563,7 @@ ${THEME_CSS}
 
   document.addEventListener("submit", (e) => {
     if (e.target && e.target.tagName === "FORM") {
-      try { captureFormForLearning(e.target); } catch (err) {}
+      // Autofill learning is disabled: it previously read values before consent.
     }
   }, true);
 

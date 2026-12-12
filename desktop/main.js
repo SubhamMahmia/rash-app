@@ -10,6 +10,9 @@ let failedStarts = 0;
 let dashboardUrl;
 let win;
 let companion;
+let showSunny = false;
+let permissionRuntime;
+let applicationDetectionItem;
 let companionSyncTimer;
 let lastCompanionSnapshot = '';
 const DEFAULT_PORT = 3000;
@@ -68,7 +71,7 @@ function startServer() {
         startServer();
         return;
       }
-      dialog.showErrorBox('RaSh could not start', 'All of RaSh’s local connection ports are busy. Close the other server and reopen RaSh.');
+      dialog.showErrorBox('RaSh could not start', 'All of RaSh's local connection ports are busy. Close the other server and reopen RaSh.');
       app.quit();
       return;
     }
@@ -119,7 +122,20 @@ function installDesktopControls() {
         { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
         { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
       ] },
+      { label: 'Privacy', submenu: [
+        { label: 'Detect Windows applications', type: 'checkbox', checked: false, enabled: process.platform === 'win32',
+          click: item => { applicationDetectionItem = item; item.checked = permissionRuntime.enable(item.checked); } },
+        { label: 'Reset application permissions and pause', click: () => {
+          permissionRuntime.reset();
+          if (applicationDetectionItem) applicationDetectionItem.checked = false;
+        } },
+      ] },
       { label: 'View', submenu: [
+        { label: 'Show Sunny', type: 'checkbox', checked: false, click: item => {
+          showSunny = item.checked === true;
+          if (showSunny) showCompanion();
+          else if (companion && !companion.isDestroyed()) companion.close();
+        } },
         { role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
       ] },
       { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'close' }] },
@@ -145,7 +161,7 @@ function showDashboard() {
   }
   win.loadURL(dashboardUrl).catch(() => {});
   win.focus();
-  showCompanion();
+  if (showSunny) showCompanion();
 }
 
 function showCompanion() {
@@ -193,12 +209,21 @@ else app.whenReady().then(() => {
   // Start only when the user opens RaSh. A hidden login launch can race with the
   // desktop shortcut and make the visible app report a misleading port conflict.
   app.setLoginItemSettings({ openAtLogin: false, openAsHidden: false });
+  permissionRuntime = require('./permission-runtime').createPermissionRuntime(require('electron'));
+  const powerMonitor = require('electron').powerMonitor;
+  for (const event of ['lock-screen', 'suspend', 'resume', 'unlock-screen']) {
+    powerMonitor?.on(event, () => {
+      permissionRuntime.stop();
+      if (applicationDetectionItem) applicationDetectionItem.checked = false;
+    });
+  }
   installDesktopControls();
   startServer();
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('before-quit', () => {
   quitting = true;
+  permissionRuntime?.stop();
   if (globalShortcut && typeof globalShortcut.unregisterAll === 'function') globalShortcut.unregisterAll();
   if (restartTimer) clearTimeout(restartTimer);
   if (companionSyncTimer) clearInterval(companionSyncTimer);
