@@ -1,7 +1,7 @@
 name: Windows permission beta
 on:
   push:
-    branches: [feat/windows-permission-popup, refactor/remove-marketing-website]
+    branches: [feat/windows-permission-popup, refactor/remove-marketing-website, feat/desktop-control-center-v1]
   pull_request:
     branches: [feat/permission-engine-foundation]
 permissions:
