@@ -12,6 +12,7 @@ class ApplicationPermissions {
     this.onError = onError;
     this.connectors = connectors;
     this.version = 0;
+    this.observation = 0;
     this.busy = false;
     this.failed = false;
     let rows = [];
@@ -43,9 +44,10 @@ class ApplicationPermissions {
   }
   async observe() {
     const version = this.version;
+    const observation = ++this.observation;
     let raw = null;
     try { raw = await this.probe(); } catch (_) {}
-    if (version !== this.version || !this.engine.enabled) return null;
+    if (version !== this.version || observation !== this.observation || !this.engine.enabled) return null;
     // The permission popup is our own window, not a newly activated external app.
     // This exception is only for deciding the displayed request, never capture.
     if (raw?.pid === process.pid && this.ownPopupFocused()) return { popup: true };
@@ -69,7 +71,7 @@ class ApplicationPermissions {
   }
   async decide(request, mode) {
     if (!['always_allow', 'never_allow', 'only_this_time', 'always_ask', 'dismiss'].includes(mode)) return false;
-    await this.observe();
+    if (!await this.observe()) return false;
     const result = this.engine.decide(request, mode);
     this.closePrompt();
     return result;

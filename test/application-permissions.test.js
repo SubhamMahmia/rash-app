@@ -54,6 +54,15 @@ test('pause while a probe is pending cannot reopen the prompt', async () => {
   const c=new ApplicationPermissions({store:{load:()=>[],save(){}},probe:()=>new Promise(r=>{resolve=r;}),prompt:()=>prompts++});
   c.enable(true);const pending=c.tick();c.enable(false);resolve(app);await pending;assert.equal(prompts,0);
 });
+test('out-of-order foreground probes cannot restore an older identity', async () => {
+  const resolutions=[];
+  const c=new ApplicationPermissions({store:{load:()=>[],save(){}},probe:()=>new Promise(r=>resolutions.push(r)),prompt(){}});
+  c.enable(true);
+  const first=c.observe(),second=c.observe();
+  resolutions[1](other);await second;
+  resolutions[0](app);assert.equal(await first,null);
+  assert.equal(c.engine.current.appId,other.path.toLowerCase());
+});
 test('switch or pause during a read discards in-flight content', async () => {
   for(const pause of [false,true]) {
     let resolve;
