@@ -33,6 +33,8 @@ jobs:
         run: node --test test/permission-foundation.test.js test/application-permissions.test.js
       - name: Real Electron permission popup smoke
         run: npx electron scripts/permission-ui-smoke.js
+      - name: Real Electron desktop control center smoke
+        run: npx electron scripts/desktop-ui-smoke.js
       - name: Build unsigned Windows beta installer
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
