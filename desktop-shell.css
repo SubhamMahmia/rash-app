@@ -1,0 +1,50 @@
+/* RaSh desktop control center — navigable product UI, not a marketing webpage. */
+body{background:#0b1019!important;color:#e8edf7}
+#neural-canvas,.canvas-grid-pattern,.fog-vignette,.scroll-reveal{display:none!important}
+#view-app{display:grid!important;grid-template-columns:242px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:100vh;max-width:100vw;align-items:stretch;background:#0c121c}
+#view-app .rash-desktop-sidebar{grid-column:1;grid-row:1/3;position:sticky;top:0;align-self:start;height:100vh;display:flex;flex-direction:column;background:#101824;border-right:1px solid #263447;padding:28px 14px 18px;z-index:11}
+.rash-desktop-brand{display:flex;align-items:center;gap:12px;padding:2px 11px 30px;color:#f5f8ff}
+.rash-desktop-mark{display:grid;place-items:center;width:39px;height:39px;border-radius:12px;background:#4469ed;font-size:22px;font-weight:750;box-shadow:0 6px 20px #1a368c55}
+.rash-desktop-brand strong{display:block;font-size:19px;letter-spacing:-.04em}
+.rash-desktop-brand small{display:block;font-size:11px;color:#a8b5cb;white-space:nowrap}
+.rash-desktop-navigation{display:flex;flex-direction:column;gap:5px}
+.rash-desktop-navigation button{appearance:none;border:1px solid transparent;background:transparent;text-align:left;color:#abbad1;border-radius:11px;display:flex;align-items:center;gap:14px;min-height:44px;padding:10px 13px;font:600 14px system-ui,sans-serif;cursor:pointer}
+.rash-desktop-navigation button:hover{background:#1e2a3b;color:#fff}
+.rash-desktop-navigation button.is-active{background:#243c67;border-color:#3c62aa;color:#fff}
+.rash-nav-icon{font-size:19px;width:21px;text-align:center;color:#9ec3ff}
+.rash-sidebar-foot{margin-top:auto;padding:17px 10px 7px;border-top:1px solid #263447;font-size:12px;color:#c6d4e7;line-height:1.6}
+.rash-sidebar-foot small{display:block;color:#869bb7;line-height:1.5;margin-top:7px}
+.rash-status-led{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:#32b79c}
+#view-app>.app-command-header{grid-column:2;grid-row:1;min-width:0;position:relative;top:auto;background:#0c121c;border-bottom:1px solid #22314a;padding:16px 31px;z-index:5}
+#view-app .app-command-header .command-brand-wrap{display:none}
+#view-app .app-command-header .command-header-actions{width:100%;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+#view-app .dock-utility-buttons #btn-signout{display:none}
+#view-app .rash-desktop-content{grid-column:2;grid-row:2;min-width:0;width:100%;max-width:none;margin:0;padding:22px 36px 75px;min-height:calc(100vh - 78px)}
+.rash-desktop-section-header{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:30px;padding-bottom:18px;border-bottom:1px solid #243247}
+.rash-eyebrow{font:700 11px system-ui,sans-serif;letter-spacing:.15em;color:#82a8e7;margin-bottom:8px}
+#rash-section-title{font:750 clamp(23px,3vw,34px)/1.15 system-ui,sans-serif;letter-spacing:-.045em;color:#f3f7fd}
+#rash-section-description{font:400 13px system-ui,sans-serif;color:#a5b3c8;margin-top:8px}
+.rash-private-badge{border:1px solid #24584a;color:#6ee0b9;border-radius:999px;padding:7px 12px;font:700 10px system-ui,sans-serif;letter-spacing:.08em;white-space:nowrap}
+.rash-desktop-panel[hidden]{display:none!important}
+.rash-desktop-panel{min-width:0;max-width:1100px;margin:auto}
+.rash-panel-intro{margin-bottom:20px}
+.rash-panel-intro h2{font:700 18px system-ui,sans-serif;margin-bottom:7px}
+.rash-panel-intro p{font:400 13px/1.6 system-ui,sans-serif;color:#a6b6cb}
+.rash-control-card{max-width:800px;padding:27px;background:#142033;border:1px solid #2b3d58;border-radius:18px;box-shadow:0 9px 35px #0002}
+.rash-control-card h3{font:700 18px system-ui,sans-serif;margin-bottom:11px}
+.rash-control-card p{font:400 14px/1.65 system-ui,sans-serif;color:#b8c9dc;margin-bottom:19px}
+.rash-control-card label{display:block;margin-top:18px;margin-bottom:8px;color:#dfebf8;font:600 13px system-ui,sans-serif}
+.rash-control-card textarea{width:100%;max-width:100%;min-height:90px;background:#0c1625;border:1px solid #354763;color:#f0f4ff;border-radius:10px;padding:13px;font:13px/1.5 ui-monospace,monospace;resize:vertical}
+.rash-control-card textarea:focus{outline:2px solid #5a81e0}
+.rash-action-row{display:flex;align-items:center;gap:13px;flex-wrap:wrap;margin-top:18px}
+.rash-action-row button{padding:11px 16px;background:#5079e9;color:#fff;border:0;border-radius:9px;font-weight:700;cursor:pointer}
+.rash-action-row button:disabled{opacity:.5;cursor:not-allowed}
+.rash-action-row [role=status]{font-size:12px;color:#a2d6bf}
+.rash-inline-note{margin-top:22px;padding:13px;background:#20314a;border-left:3px solid #7da4ed;border-radius:8px;color:#bcd0ea;font-size:13px;line-height:1.5}
+#rash-panel-memory #cards-grid{min-width:0}
+#rash-panel-home .workspace-intro{display:none}
+#rash-panel-settings .workspace-panel,#rash-panel-privacy .workspace-panel{max-width:950px}
+#view-app .rash-desktop-panel .search-command-zone{padding:0}
+#view-app .rash-desktop-panel .onboarding-card{max-width:950px}
+@media(max-width:850px){#view-app{grid-template-columns:73px minmax(0,1fr)}#view-app .rash-desktop-sidebar{padding:18px 8px}.rash-desktop-brand{justify-content:center;padding:0 0 24px}.rash-desktop-brand>div,.rash-desktop-navigation button span:not(.rash-nav-icon),.rash-sidebar-foot{display:none}.rash-desktop-navigation button{justify-content:center;padding:10px 0}#view-app .rash-desktop-content{padding:18px 17px 50px}#view-app>.app-command-header{padding:12px}.rash-private-badge{display:none}}
+@media(prefers-reduced-motion:reduce){.rash-desktop-navigation *{animation:none!important;transition:none!important}}
