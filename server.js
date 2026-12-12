@@ -694,6 +694,13 @@ app.get('/app.js', (req, res) => {
 app.get('/style.css', (req, res) => {
   res.sendFile(path.join(__dirname, 'style.css'));
 });
+// Desktop-only navigation assets. Explicit routes avoid exposing the project root.
+app.get('/desktop-shell.js', (_req, res) => {
+  res.set('Cache-Control', 'no-store').sendFile(path.join(__dirname, 'desktop-shell.js'));
+});
+app.get('/desktop-shell.css', (_req, res) => {
+  res.set('Cache-Control', 'no-store').sendFile(path.join(__dirname, 'desktop-shell.css'));
+});
 
 // Vault Authentication
 app.get('/api/vault/status', (_req, res) => {

@@ -38,10 +38,19 @@
     "productName": "RaSh",
     "artifactName": "RaSh-${version}-${os}.${ext}",
     "asar": true,
-    "asarUnpack": ["extension/**/*", "node_modules/sqlite-vec-*/**/*"],
+    "asarUnpack": [
+      "extension/**/*",
+      "node_modules/sqlite-vec-*/**/*"
+    ],
     "extraResources": [
-      { "from": "tessdata/eng.traineddata", "to": "tessdata/eng.traineddata" },
-      { "from": "tessdata/hin.traineddata", "to": "tessdata/hin.traineddata" }
+      {
+        "from": "tessdata/eng.traineddata",
+        "to": "tessdata/eng.traineddata"
+      },
+      {
+        "from": "tessdata/hin.traineddata",
+        "to": "tessdata/hin.traineddata"
+      }
     ],
     "files": [
       "desktop/**/*",
@@ -56,6 +65,8 @@
       "index.html",
       "app.js",
       "style.css",
+      "desktop-shell.js",
+      "desktop-shell.css",
       "search-index.js",
       "smart-recall.js",
       "package.json",
@@ -68,9 +79,20 @@
       "!rash-inbox/**/*",
       "!tessdata/**/*"
     ],
-    "win": { "target": "nsis" },
-    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true },
-    "mac": { "target": "dmg", "category": "public.app-category.productivity" },
-    "dmg": { "title": "RaSh ${version}" }
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.productivity"
+    },
+    "dmg": {
+      "title": "RaSh ${version}"
+    }
   }
 }
