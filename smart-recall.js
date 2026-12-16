@@ -1030,6 +1030,64 @@ function stripHeader(chunk) {
   return i >= 0 ? chunk.slice(i + 1) : chunk;
 }
 
+// An explicit comparison names TWO independent evidence targets. Searching for the whole
+// question tends to retrieve just one and makes a small LLM invent the other. Resolve each
+// target separately, subject to the same vault/exclusion filters as normal recall.
+function comparisonTopics(raw) {
+  const q = normalize(raw);
+  if (!/^compare\b/.test(q) || !/\band\b/.test(q)) return null;
+  let body = q.replace(/^compare\s+/, '')
+    .replace(/^(?:my|the|our)\s+(?:(?:two|2|saved|stored|previous|learning|web|pages?|articles?|resources?|documents?|purchase-related)\s+)*/g, '')
+    .replace(/^(?:about|on)\s+/, '');
+  // Lists with a descriptive introductory clause: "documents, laptops and tax".
+  if (body.includes(',')) body = body.slice(body.lastIndexOf(',') + 1).trim();
+  const segments = body.split(/\s+and\s+/);
+  if (segments.length !== 2) return null;
+  const clean = value => value
+    .replace(/^(?:(?:the|my|our|a|an|saved|stored|about|on)\s+)+/, '')
+    .replace(/\s+(?:(?:saved|stored|learning|resources?|articles?|web|pages?|documents?|guide|notes?)(?:\s+|$))+$/g, '')
+    .trim();
+  const targets = segments.map(clean);
+  if (targets.some(t => t.length < 3 || t.split(' ').length > 7) || targets[0] === targets[1]) return null;
+  return targets;
+}
+
+async function compareRoute(ctx) {
+  const targets = comparisonTopics(ctx.question);
+  if (!targets) return null;
+  const evidence = [];
+  for (const target of targets) {
+    const filter = recordFilter({ codeRequested: /\b(?:code|implementation|javascript|typescript|python)\b/i.test(target) });
+    const matches = await hybrid(target, target, filter, { unlocked: ctx.unlocked, k: 3 });
+    ctx.scores.push(`compare(${target}) sim=${fmt(matches.topSim)} kw=${matches.topCov}/${matches.terms}`);
+    const winner = matches.results.find(r => !evidence.some(e => e.recordId === r.recordId));
+    if (!winner) {
+      return notFound('compare:missing-evidence');
+    }
+    const rec = getRecord(winner.recordId);
+    if (!rec) return notFound('compare:missing-evidence');
+    evidence.push({ ...winner, rec });
+  }
+  if (evidence.length !== 2) return notFound('compare:missing-evidence');
+  const sources = evidence.map((x, i) => makeSource(i + 1, x.rec, latestEventAt(x.rec.id, x.rec.last_updated), stripHeader(x.text), ctx.now));
+  const memories = fitToBudget(evidence.map((x, i) => ({ rec: x.rec, source: sources[i], text: stripHeader(x.text) })));
+  // Both sources must fit. Never compare two things while silently dropping one.
+  if (memories.length !== 2) return notFound('compare:insufficient-context');
+  // Do not stream an unverified comparison before checking BOTH citations.
+  const generated = await generateAnswer(ctx.question, memories, undefined);
+  ctx.gen = generated;
+  const citations = generated?.text ? new Set([...generated.text.matchAll(/\[(\d+)\]/g)].map(m => Number(m[1]))) : new Set();
+  const hasBoth = citations.has(1) && citations.has(2);
+  // If the LLM uses only one source, show accurate evidence excerpts rather than inventing a
+  // comparison. This also handles model outage while keeping provenance inspectable.
+  const summary = sources.map((s, i) => `"${s.title}" [${s.n}]: ${snippetOf(memories[i].text).slice(0, 160)}`).join("\n");
+  const answer = generated && !generated.failed && !generated.notFound && hasBoth
+    ? withProvenance(generated.text, sources)
+    : "I found two relevant saved sources, but could not verify a complete comparison. Here is what each says:\n" + summary;
+  return found({ route: hasBoth ? 'compare:grounded' : 'compare:evidence-only', kind: 'answer', answer,
+    sources, primary: evidence[0].rec, label: 'From two saved sources', confidence: 'medium' });
+}
+
 // Everything else: hybrid retrieval, then the answer model writes 1-3 sentences from the numbered
 // memories only.
 async function hybridRoute(p, ctx, route, filter) {
@@ -1292,7 +1350,11 @@ async function answer({ question, cleanQuestion, unlocked, onToken }) {
   let tried = [];
 
   try {
-    if (p.timeOrder) {
+    if (comparisonTopics(ctx.question)) {
+      tried.push('compare');
+      result = await compareRoute(ctx);
+    }
+    if (!result && p.timeOrder) {
       tried.push('time-order');
       result = await timeOrderRoute(p, ctx);
     }
@@ -1348,4 +1410,4 @@ function fmt(n) {
   return n === null || n === undefined || n < 0 ? 'n/a' : n.toFixed(3);
 }
 
-module.exports = { init, answer, when, parseWindow, parseQuestion, readOllamaStream, NOT_FOUND, PHRASES };
+module.exports = { init, answer, when, parseWindow, parseQuestion, comparisonTopics, readOllamaStream, NOT_FOUND, PHRASES };
