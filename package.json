@@ -4,7 +4,7 @@
   "description": "",
   "main": "desktop/main.js",
   "scripts": {
-    "test": "node --test test/rash.test.js",
+    "test": "node --test test/rash.test.js test/brain-comparisons.test.js",
     "eval": "node scripts/eval-ask.js",
     "desktop": "electron desktop/main.js",
     "provision:ocr": "node server.js --provision-ocr",
