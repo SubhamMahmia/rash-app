@@ -1057,7 +1057,7 @@ async function compareRoute(ctx) {
   if (!targets) return null;
   const evidence = [];
   for (const target of targets) {
-    const filter = recordFilter({ codeRequested: /\\b(?:code|implementation|javascript|typescript|python)\\b/i.test(target) });
+    const filter = recordFilter({ codeRequested: /\b(?:code|implementation|javascript|typescript|python)\b/i.test(target) });
     const matches = await hybrid(target, target, filter, { unlocked: ctx.unlocked, k: 3 });
     ctx.scores.push(`compare(${target}) sim=${fmt(matches.topSim)} kw=${matches.topCov}/${matches.terms}`);
     const winner = matches.results.find(r => !evidence.some(e => e.recordId === r.recordId));
@@ -1075,14 +1075,14 @@ async function compareRoute(ctx) {
   if (memories.length !== 2) return notFound('compare:insufficient-context');
   const generated = await generateAnswer(ctx.question, memories, ctx.onToken);
   ctx.gen = generated;
-  const citations = generated?.text ? new Set([...generated.text.matchAll(/\\[(\\d+)\\]/g)].map(m => Number(m[1]))) : new Set();
+  const citations = generated?.text ? new Set([...generated.text.matchAll(/\[(\d+)\]/g)].map(m => Number(m[1]))) : new Set();
   const hasBoth = citations.has(1) && citations.has(2);
   // If the LLM uses only one source, show accurate evidence excerpts rather than inventing a
   // comparison. This also handles model outage while keeping provenance inspectable.
-  const summary = sources.map((s, i) => `\\\"${s.title}\\\" [${s.n}]: ${snippetOf(memories[i].text).slice(0, 160)}`).join('\\n');
+  const summary = sources.map((s, i) => `"${s.title}" [${s.n}]: ${snippetOf(memories[i].text).slice(0, 160)}`).join("\n");
   const answer = generated && !generated.failed && !generated.notFound && hasBoth
     ? withProvenance(generated.text, sources)
-    : 'I found two relevant saved sources, but could not verify a complete comparison. Here is what each says:\\n' + summary;
+    : "I found two relevant saved sources, but could not verify a complete comparison. Here is what each says:\n" + summary;
   return found({ route: hasBoth ? 'compare:grounded' : 'compare:evidence-only', kind: 'answer', answer,
     sources, primary: evidence[0].rec, label: 'From two saved sources', confidence: 'medium' });
 }
