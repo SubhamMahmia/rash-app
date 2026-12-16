@@ -1073,7 +1073,8 @@ async function compareRoute(ctx) {
   const memories = fitToBudget(evidence.map((x, i) => ({ rec: x.rec, source: sources[i], text: stripHeader(x.text) })));
   // Both sources must fit. Never compare two things while silently dropping one.
   if (memories.length !== 2) return notFound('compare:insufficient-context');
-  const generated = await generateAnswer(ctx.question, memories, ctx.onToken);
+  // Do not stream an unverified comparison before checking BOTH citations.
+  const generated = await generateAnswer(ctx.question, memories, undefined);
   ctx.gen = generated;
   const citations = generated?.text ? new Set([...generated.text.matchAll(/\[(\d+)\]/g)].map(m => Number(m[1]))) : new Set();
   const hasBoth = citations.has(1) && citations.has(2);
