@@ -480,6 +480,15 @@ const QUESTIONS = [
   },
 ];
 
+// V2 preserves the 13 original regression questions and adds 37 harder
+// retrieval, abstention and multi-source questions against the same temp DB.
+// Usage: npm.cmd run eval -- --v2 --answer-model=llama3.2:3b
+if (process.argv.includes('--v2')) {
+  const { makeCases } = require('./eval-v2-cases');
+  QUESTIONS.push(...makeCases({ fixtures: FIXTURES, ids, sourceIds, notFound: NOT_FOUND }));
+  if (QUESTIONS.length !== 50) throw new Error('V2 expected exactly 50 questions');
+}
+
 // ---------------------------------------------------------------------------
 // Harness
 // ---------------------------------------------------------------------------
@@ -728,7 +737,7 @@ async function main() {
 
     const results = [];
     for (let i = 0; i < QUESTIONS.length; i++) {
-      const { q, check } = QUESTIONS[i];
+      const { q, check, category = 'baseline-regression' } = QUESTIONS[i];
       const t0 = Date.now();
       let body;
       let verdict;
@@ -750,7 +759,7 @@ async function main() {
       }
       const ms = Date.now() - t0;
       const route = body.route || '';
-      results.push({ n: i + 1, q, ms, route, ...verdict, text: visibleText(body) });
+      results.push({ n: i + 1, category, q, ms, route, ...verdict, text: visibleText(body) });
       console.log(`${pad(i + 1, 3)}${verdict.pass ? 'PASS' : 'FAIL'}  ${pad((ms / 1000).toFixed(1) + 's', 8)}${pad(q, 46)}${pad(route, 34)}${verdict.why}`);
       if (!verdict.pass || VERBOSE) console.log(`${' '.repeat(17)}got: "${safeExcerpt(visibleText(body))}"`);
     }
@@ -759,6 +768,14 @@ async function main() {
     if (passed !== results.length) exitCode = 1;
     if(flag('report'))fs.writeFileSync(path.resolve(flag('report')),JSON.stringify({mode:'Synthetic temporary database; real installed local models',answerModel:system.answerModel||system.model,embedModel:process.env.RASH_EMBED_MODEL||'nomic-embed-text',passed,total:results.length,medianMs:median(results.map(r=>r.ms)),slowestMs:Math.max(...results.map(r=>r.ms)),cases:results.map(r=>({...r,text:safeExcerpt(r.text)}))},null,2));
     console.log(`\nScore: ${passed}/${results.length}   median answer time: ${(median(results.map((r) => r.ms)) / 1000).toFixed(1)}s   slowest answer: ${(Math.max(...results.map(r=>r.ms))/1000).toFixed(1)}s`);
+    if (process.argv.includes('--v2')) {
+      console.log('V2 breakdown (failures are expected until the brain improves):');
+      for (const category of [...new Set(results.map(r => r.category))]) {
+        const group = results.filter(r => r.category === category);
+        console.log(`  ${category}: ${group.filter(r => r.pass).length}/${group.length}`);
+      }
+      console.log('Scope: synthetic memory questions only; no consent-revocation or production user-data tests.');
+    }
   } catch (err) {
     exitCode = 2;
     console.error('\nEval could not run: ' + err.message);
